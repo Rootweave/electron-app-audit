@@ -71,8 +71,31 @@ test('security status: later releases in the line, named fixes, KEV, end of life
   }
   const s = electronStatus('39.0.0', data)
   assert.deepEqual([s.releasesBehind, s.chromiumUpdates, s.missingFixes, s.missingKev, s.supported, s.latestInLine, s.latest], [2, 1, ['CVE-2023-4863', 'CVE-2025-9'], ['CVE-2023-4863'], false, '39.0.2', '42.0.0'])
-  assert.deepEqual(s.endOfLife, { lastRelease: '2025-11-01', fixesSince: ['CVE-2026-1'], kevSince: [] })
+  assert.deepEqual(s.endOfLife, { lastRelease: '2025-11-01', fixesSince: ['CVE-2026-1'], kevSince: [], chromiumFixesSince: 0, chromiumExploitedSince: [] })
   const t = electronStatus('42.0.0', data)
   assert.deepEqual([t.releasesBehind, t.supported, t.endOfLife], [0, true, undefined])
   assert.equal(electronStatus('99.0.0', data).known, false)
+})
+
+test('Chromium fixes: same milestone, after the installed Chromium, up to the line\'s newest; exploited ones; end of life', () => {
+  const data = {
+    built: 'x',
+    kev: ['CVE-2025-1'],
+    chrome: [
+      { version: '138.0.7204.100', date: '2025-07-01', cves: ['CVE-2025-1', 'CVE-2025-2'] },
+      { version: '138.0.7204.157', date: '2025-07-20', cves: ['CVE-2025-3'], wild: ['CVE-2025-3'] },
+      { version: '138.0.7204.300', date: '2025-09-01', cves: ['CVE-2025-4'] },
+      { version: '139.0.7258.66', date: '2025-08-05', cves: ['CVE-2025-5'], wild: ['CVE-2025-5'] }
+    ],
+    releases: [
+      { version: '37.0.0', date: '2025-06-24', chrome: '138.0.7204.35' }, { version: '37.2.0', date: '2025-07-02', chrome: '138.0.7204.97' }, { version: '37.3.0', date: '2025-07-25', chrome: '138.0.7204.168' },
+      { version: '40.0.0', date: '2025-10-01', chrome: '141.0.0.1' }, { version: '41.0.0', date: '2025-11-01', chrome: '142.0.0.1' }, { version: '42.0.0', date: '2025-12-01', chrome: '143.0.0.1' }
+    ]
+  }
+  const s = electronStatus('37.2.0', data)
+  assert.deepEqual([s.chromiumMissing, s.chromiumMissingExploited], [['CVE-2025-1', 'CVE-2025-2', 'CVE-2025-3'], ['CVE-2025-1', 'CVE-2025-3']])
+  // The installed executable's Chromium wins over the data's.
+  assert.deepEqual(electronStatus('37.2.0', data, '138.0.7204.120').chromiumMissing, ['CVE-2025-3'])
+  // End of life: Chrome fixes after the line's last release (any milestone), exploited ones listed.
+  assert.deepEqual([s.endOfLife.chromiumFixesSince, s.endOfLife.chromiumExploitedSince], [2, ['CVE-2025-5']])
 })

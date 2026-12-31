@@ -54,7 +54,7 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
       app,
       ...(app.version === undefined && contents.manifest.version !== undefined ? { appVersion: contents.manifest.version } : {}),
       electron,
-      status: electron !== null ? electronStatus(electron.electron, data) : null,
+      status: electron !== null ? electronStatus(electron.electron, data, electron.chrome) : null,
       electronAdvisories: electron !== null ? ids('electron', electron.electron) : [],
       shipped: contents.shipped.length,
       ...(detection !== null ? { inlined: inlined.length } : {}),

@@ -44,13 +44,35 @@ const fixesIn = (body) => {
 // CISA's own mirror of the KEV feed (the cisa.gov URL refuses some clients).
 const kevFeed = await (await fetch('https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json')).json()
 const kevAll = new Set((kevFeed.vulnerabilities ?? []).map((v) => v.cveID))
+// Chrome's desktop security updates (Chrome Releases blog, label "Stable updates"): per update the Chromium version
+// and the CVEs it fixes, and those Google says are exploited in the wild ("an exploit for CVE-... exists in the wild").
+const chrome = []
+// The feed returns fewer entries than asked for (about 20) and its "next" link skips the rest: advance by what came.
+for (let start = 1; start < 5000;) {
+  const feed = await (await fetch(`https://chromereleases.googleblog.com/feeds/posts/default/-/Stable%20updates?alt=json&max-results=150&start-index=${start}`, { headers: { 'user-agent': 'electron-app-audit-data' } })).json()
+  const entries = feed.feed?.entry ?? []
+  if (entries.length === 0) break
+  start += entries.length
+  for (const e of entries) {
+    const title = String(e.title?.$t ?? '')
+    if (!/Desktop/i.test(title) || /ChromeOS|Android|iOS/i.test(title)) continue
+    const text = String(e.content?.$t ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
+    const version = /\b(\d{2,3}\.0\.\d{4,5}\.\d{1,4})\b/.exec(text)?.[1]
+    if (version === undefined) continue
+    const cves = [...new Set([...text.matchAll(/\bCVE-\d{4}-\d{4,7}\b/g)].map((m) => m[0]))].sort()
+    if (cves.length === 0) continue
+    const wild = [...new Set([...text.matchAll(/exploit (?:for|of) (CVE-\d{4}-\d{4,7}) exists in the wild/gi)].map((m) => m[1]))].sort()
+    chrome.push({ version, date: String(e.published?.$t ?? '').slice(0, 10), cves, ...(wild.length > 0 ? { wild } : {}) })
+  }
+}
 const rows = releases.map((r) => ({ version: r.version, date: r.date, chrome: r.chrome, node: r.node, ...(notes.has(r.version) ? { fixes: fixesIn(notes.get(r.version)) } : {}) }))
 const named = new Set(rows.flatMap((r) => r.fixes ?? []))
 const data = {
   built: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
-  sources: ['https://releases.electronjs.org/releases.json', 'https://github.com/electron/electron/releases', 'https://github.com/cisagov/kev-data'],
+  sources: ['https://releases.electronjs.org/releases.json', 'https://github.com/electron/electron/releases', 'https://github.com/cisagov/kev-data', 'https://chromereleases.googleblog.com/search/label/Stable%20updates'],
   releases: rows,
-  kev: [...named].filter((id) => kevAll.has(id)).sort()
+  chrome: chrome.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+  kev: [...new Set([...named, ...chrome.flatMap((c) => c.cves)])].filter((id) => kevAll.has(id)).sort()
 }
 // The build time changes only with the content (the daily workflow commits only real changes).
 try {
@@ -58,4 +80,4 @@ try {
   if (JSON.stringify({ ...old, built: '' }) === JSON.stringify({ ...data, built: '' })) data.built = old.built
 } catch {}
 writeFileSync(out, JSON.stringify(data) + '\n')
-console.log(`${rows.length} stable releases (${rows.filter((r) => r.fixes !== undefined).length} with release notes, ${rows.filter((r) => (r.fixes ?? []).length > 0).length} naming security fixes; ${named.size} ids, ${data.kev.length} in KEV)`)
+console.log(`${chrome.length} Chrome desktop security updates; ${rows.length} stable releases (${rows.filter((r) => r.fixes !== undefined).length} with release notes, ${rows.filter((r) => (r.fixes ?? []).length > 0).length} naming security fixes; ${named.size} ids, ${data.kev.length} in KEV)`)

@@ -54,7 +54,9 @@ obsidian-1.16.2 1.16.2 (/tmp/apps/obsidian-1.16.2)
 - **Security data** (`data/electron-security.json`, rebuilt daily): every
   stable Electron release with its Chromium and Node versions
   (releases.electronjs.org), the security fixes named in its release notes
-  (GitHub releases of electron/electron), and CISA's KEV catalog.
+  (GitHub releases of electron/electron), Chrome's desktop security updates
+  with their CVEs and the ones Google reports exploited in the wild (Chrome
+  Releases blog), and CISA's KEV catalog.
 - **Packages:** `node_modules/**/package.json` inside `app.asar` (read
   without unpacking) or `resources/app/`; OSV querybatch.
 
@@ -62,9 +64,13 @@ obsidian-1.16.2 1.16.2 (/tmp/apps/obsidian-1.16.2)
 
 - Electron's release notes name security fixes for most lines, but from
   Electron 34 to 38 (2025) almost none: those lines took Chromium's security
-  updates by moving to newer Chromium patch releases, which the report counts
-  as "Chromium updates" without naming CVEs. Chromium CVEs are not mapped to
-  Chromium versions yet.
+  updates by moving to newer Chromium patch releases. Chromium CVEs are named
+  from Chrome's own desktop security updates (Chrome Releases blog) when they
+  fall in the app's Chromium milestone between its Chromium version and the
+  newest one of its Electron line. Electron lines keep taking patches of
+  their milestone after Chrome itself has moved on; the CVEs of those patches
+  are announced under later milestones and are counted as "Chromium updates",
+  not named.
 - For unsupported lines, fixes released later in supported lines are likely,
   not certain, to affect the old line.
 - AppImages (compressed images) and apps installed elsewhere are not found

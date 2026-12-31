@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 
 export interface ReleaseRow { version: string, date: string, chrome?: string, node?: string, fixes?: string[] }
-export interface SecurityData { built: string, releases: ReleaseRow[], kev: string[] }
+export interface ChromeUpdate { version: string, date: string, cves: string[], wild?: string[] }
+export interface SecurityData { built: string, releases: ReleaseRow[], chrome?: ChromeUpdate[], kev: string[] }
 
 export interface ElectronStatus {
   electron: string
@@ -25,11 +26,16 @@ export interface ElectronStatus {
   missingFixes: string[]
   /** Of those, the ones CISA lists as exploited in the wild. */
   missingKev: string[]
+  /** Chromium security fixes the app lacks although its Electron line has them: CVEs of Chrome's desktop security
+   * updates in the same Chromium milestone, after the app's Chromium version and up to the newest one of its Electron
+   * line; and of those, the ones exploited in the wild (Google's release notes or CISA KEV). */
+  chromiumMissing: string[]
+  chromiumMissingExploited: string[]
   /** Whether the major line is among the latest three (Electron's supported versions). */
   supported: boolean
   /** For unsupported lines: the date of the line's last release, and the security fixes named in the supported lines'
    * releases since then (not backported to this line; likely affecting it). */
-  endOfLife?: { lastRelease: string, fixesSince: string[], kevSince: string[] }
+  endOfLife?: { lastRelease: string, fixesSince: string[], kevSince: string[], chromiumFixesSince: number, chromiumExploitedSince: string[] }
   /** The newest stable release overall. */
   latest: string
 }
@@ -38,12 +44,15 @@ const STABLE = /^\d+\.\d+\.\d+$/
 const parts = (v: string): number[] => v.split('.').map(Number)
 export const compareVersions = (a: string, b: string): number => { const x = parts(a); const y = parts(b); for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
 const majorOf = (v: string): number => Number(v.split('.')[0])
+/** Chromium versions: a.b.c.d compared numerically. */
+export const compareChrome = (a: string, b: string): number => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 4; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
+const milestone = (v: string): string => v.split('.')[0] ?? ''
 
 export function loadSecurityData (file: string | URL = new URL('../data/electron-security.json', import.meta.url)): SecurityData {
   return JSON.parse(readFileSync(file, 'utf8')) as SecurityData
 }
 
-export function electronStatus (version: string, data: SecurityData): ElectronStatus {
+export function electronStatus (version: string, data: SecurityData, installedChrome?: string): ElectronStatus {
   const stable = data.releases.filter((r) => STABLE.test(r.version)).sort((a, b) => compareVersions(a.version, b.version))
   const kev = new Set(data.kev)
   const latest = (stable[stable.length - 1] as ReleaseRow).version
@@ -55,6 +64,13 @@ export function electronStatus (version: string, data: SecurityData): ElectronSt
   const line = stable.filter((r) => majorOf(r.version) === major)
   const later = line.filter((r) => compareVersions(r.version, base) > 0)
   const missing = [...new Set(later.flatMap((r) => r.fixes ?? []))].sort()
+  const updates = data.chrome ?? []
+  const exploited = new Set([...kev, ...updates.flatMap((u) => u.wild ?? [])])
+  const myChrome = installedChrome ?? me?.chrome
+  const lineChrome = line.length > 0 ? (line[line.length - 1] as ReleaseRow).chrome : undefined
+  const chromiumMissing = myChrome !== undefined && lineChrome !== undefined
+    ? [...new Set(updates.filter((u) => milestone(u.version) === milestone(myChrome) && compareChrome(u.version, myChrome) > 0 && compareChrome(u.version, lineChrome) <= 0).flatMap((u) => u.cves))].sort()
+    : []
   const status: ElectronStatus = {
     electron: version,
     known: me !== undefined,
@@ -67,6 +83,8 @@ export function electronStatus (version: string, data: SecurityData): ElectronSt
     ...(line.length > 0 && (line[line.length - 1] as ReleaseRow).chrome !== undefined ? { latestChrome: (line[line.length - 1] as ReleaseRow).chrome } : {}),
     missingFixes: missing,
     missingKev: missing.filter((id) => kev.has(id)),
+    chromiumMissing,
+    chromiumMissingExploited: chromiumMissing.filter((id) => exploited.has(id)),
     supported: supportedMajors.has(major),
     latest
   }
@@ -75,7 +93,9 @@ export function electronStatus (version: string, data: SecurityData): ElectronSt
     // Fixes this line received itself (in any of its releases) are not counted again.
     const lineFixes = new Set(line.flatMap((r) => r.fixes ?? []))
     const since = [...new Set(stable.filter((r) => majorOf(r.version) > major && r.date > last.date).flatMap((r) => r.fixes ?? []))].filter((id) => !lineFixes.has(id)).sort()
-    status.endOfLife = { lastRelease: last.date, fixesSince: since, kevSince: since.filter((id) => kev.has(id)) }
+    // Chrome's security fixes since the line's last release (any milestone): not in this line, likely affecting it.
+    const chromeSince = [...new Set(updates.filter((u) => u.date > last.date).flatMap((u) => u.cves))].filter((id) => !chromiumMissing.includes(id))
+    status.endOfLife = { lastRelease: last.date, fixesSince: since, kevSince: since.filter((id) => kev.has(id)), chromiumFixesSince: chromeSince.length, chromiumExploitedSince: chromeSince.filter((id) => exploited.has(id)).sort() }
   }
   return status
 }
