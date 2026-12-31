@@ -19,7 +19,7 @@ asset() { gh api "repos/$1/releases?per_page=20" -q "[.[] | select(.prerelease|n
 # The newest version's file (an apt index lists several versions, not sorted).
 deburl() { local base=$1 pkgs=$2 pkg=$3; curl -sfL "$pkgs" | awk -v p="$pkg" '$1=="Package:"{c=($2==p)} c&&$1=="Version:"{v=$2} c&&$1=="Filename:"{print v" "$2}' | sort -V | tail -1 | cut -d" " -f2 | sed "s#^#$base/#"; }
 get mattermost "$(asset mattermost/desktop . 'linux-x64\\.tar\\.gz$')" tgz
-get logseq "$(asset logseq/logseq . 'linux-x64-.*\\.zip$')" zip
+get logseq "$(asset logseq/logseq . 'linux-(x64|x86_64)-.*\\.zip$')" zip
 get insomnia "$(asset Kong/insomnia core 'Insomnia\\.Core-.*\\.tar\\.gz$')" tgz
 get bitwarden "$(asset bitwarden/clients '^desktop-v' 'amd64\\.deb$')" deb
 get vscode "https://update.code.visualstudio.com/latest/linux-x64/stable" tgz

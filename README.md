@@ -50,8 +50,9 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
 
 - 3 run an Electron line that is no longer supported: Hyper 3.4.1 (Electron 20.3.6, 6 releases behind its own line
   with 24 named security fixes, 2 of them exploited in the wild; the line ended 2023-02-08, since then 33 fixes for
-  vulnerabilities exploited in the wild; 50 Electron advisories), Logseq 0.10.15 (Electron
-  38.4.0) and Postman 12.42.3 (Electron 38.8.6) - both lines ended 2026-03-10 (7 exploited Chromium fixes since).
+  vulnerabilities exploited in the wild; 50 Electron advisories), Postman 12.42.3 (Electron 38.8.6; the line ended
+  2026-03-10, 7 exploited fixes since) and Logseq 2.0.4 (Electron 42.11.16; the line ended 2026-10-21, 1,338
+  Chromium security fixes since, 1 exploited in the wild).
 - Chromium security fixes that later releases of the apps' own Electron lines carry, missing in the apps: Mattermost
   6.4.3 (Electron 45.2.1) 420, one of them exploited in the wild; Obsidian 1.16.2 and Bitwarden 2026.11.2 (Electron
   45.3.4 / 45.4.1, Chromium 156.0.8078.100) 282; Element 1.12.38 51; Insomnia 13.5.0 16; Beekeeper Studio 10.
