@@ -52,7 +52,8 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
 - Insomnia 13.5.0 (Electron 43.2.0) and Mattermost 6.4.3 (Electron 45.2.1) lack 16 and 21 Chromium security fixes
   that later releases of their own Electron lines carry; Ferdium 7.2.3 is 36 releases behind its line (Electron
   43.3.0, 12 Electron advisories).
-- Only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release behind.
+- Of the apps on supported lines, only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release
+  behind.
 - 12 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
 
 ## How
