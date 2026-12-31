@@ -65,6 +65,8 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   Ferdium 7.2.3 is 36 releases behind its line (Electron 43.3.0, 12 Electron advisories).
 - Of the apps on supported lines, only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release
   behind.
+- The AppImages of Obsidian (arm64), Bitwarden, Mattermost, Logseq (gzip- and
+  zstd-compressed) give the same results as the same apps' other packages.
 - 13 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
 
 ## How
