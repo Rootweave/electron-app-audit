@@ -27,3 +27,11 @@ releases on their own schedule.
 The installed apps' Electron versions (cross-platform discovery and version detection), the security fixes later
 releases of the same line carry and whether any is exploited in the wild (KEV), support status, Electron's own
 advisories, and the npm packages the apps ship - in one report, JSON for inventories.
+
+## Measured (2026-12-31, docs/measurements/linux-apps-2026-12-31.jsonl)
+
+Current Linux builds of 18 popular Electron apps: 3 on unsupported Electron lines (Hyper 3.4.1 on Electron 20 - line
+ended 2023-02, 33 fixes for vulnerabilities exploited in the wild since; Postman 12.42.3 on Electron 38; Logseq 2.0.4 on
+Electron 42); apps on supported lines lacking Chromium security fixes their own Electron line already shipped: Mattermost
+420 (one exploited in the wild), Obsidian and Bitwarden 282, Element 51, Insomnia 16, Beekeeper Studio 10; 12 of 18 ship
+npm packages with OSV advisories in app.asar. The same results for Logseq's macOS build and VS Code's Windows build.
