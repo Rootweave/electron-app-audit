@@ -1,8 +1,7 @@
 {
   "name": "@rootweave/electron-app-audit",
-  "version": "0.0.0",
-  "private": true,
-  "description": "The Electron desktop apps installed on a machine: their Electron version, the security fixes it lacks (and which are exploited in the wild), and the npm packages they ship (not released yet)",
+  "version": "0.1.0",
+  "description": "The Electron desktop apps installed on a machine: their Electron version, the security fixes it lacks (and which are exploited in the wild), and the npm packages they ship",
   "keywords": [
     "electron",
     "desktop",
@@ -21,7 +20,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "bin": {
     "electron-app-audit": "./dist/cli.js"

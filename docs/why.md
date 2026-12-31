@@ -1,6 +1,6 @@
 # Why: auditing the Electron in installed desktop apps
 
-Status: started 2026-12-31 (not released).
+Status: started 2026-12-31; first release 0.1.0 on 2026-12-31.
 
 ## Who needs it, how I know
 

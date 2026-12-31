@@ -1,6 +1,7 @@
 # electron-app-audit
 
-**Not released yet.** Work in progress; nothing is published on npm.
+Version 0.1.0, the first release: the command-line interface, the JSON
+output and the library API may still change.
 
 Desktop apps built on Electron (Slack, Discord, VS Code, Obsidian, Signal,
 1Password, Notion, ...) each ship their own Chromium and Node.js. Updating your
@@ -29,16 +30,22 @@ for each one:
   via [inlined-dependency-audit](https://github.com/Rootweave/inlined-dependency-audit)),
   with OSV advisories.
 
-## Usage (on `main`)
+## Usage
+
+Node.js 22.15 or later. Run it with npx (nothing to install), or install it
+globally: `npm install -g @rootweave/electron-app-audit`.
 
 ```
-npm ci && npm run build
-node dist/cli.js                 # the Electron apps installed in the usual places
-node dist/cli.js --path DIR      # an app's folder, or a folder holding apps
-node dist/cli.js --json
-node dist/cli.js --cyclonedx      # CycloneDX 1.6 SBOM (validated against the official schema)
-node dist/cli.js --all            # every package with advisories, every advisory id (text output)
+npx @rootweave/electron-app-audit                 # the Electron apps installed in the usual places
+npx @rootweave/electron-app-audit --path DIR      # an app's folder, or a folder holding apps
+npx @rootweave/electron-app-audit --json
+npx @rootweave/electron-app-audit --cyclonedx      # CycloneDX 1.6 SBOM (validated against the official schema)
+npx @rootweave/electron-app-audit --all            # every package with advisories, every advisory id (text output)
 ```
+
+The security data (`data/electron-security.json`) is rebuilt daily in this
+repository and ships with each release; the report says when it was built.
+From a checkout: `npm ci && npm run build`, then `node dist/cli.js`.
 
 Example (Obsidian 1.16.2 for Linux, from its GitHub release, 2026-12-31):
 

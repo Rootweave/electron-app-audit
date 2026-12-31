@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-31)
+
+First release.
 
 - Installed Electron apps (macOS, Windows, Linux incl. snaps and flatpaks), their Electron and Chromium version
   (Info.plist, the executable's user agent strings, the version file).
