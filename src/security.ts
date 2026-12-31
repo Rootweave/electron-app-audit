@@ -58,7 +58,7 @@ export function electronStatus (version: string, data: SecurityData, installedCh
   const latest = (stable[stable.length - 1] as ReleaseRow).version
   const majors = [...new Set(stable.map((r) => majorOf(r.version)))].sort((a, b) => b - a)
   const supportedMajors = new Set(majors.slice(0, 3))
-  const base = version.replace(/-.*$/, '')
+  const base = version.split('-')[0] ?? version
   const me = stable.find((r) => r.version === base)
   const major = majorOf(base)
   const line = stable.filter((r) => majorOf(r.version) === major)
