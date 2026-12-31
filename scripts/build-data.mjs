@@ -36,13 +36,19 @@ const kevAll = new Set((kevFeed.vulnerabilities ?? []).map((v) => v.cveID))
 // Chrome's desktop security updates (Chrome Releases blog, label "Stable updates"): per update the Chromium version
 // and the CVEs it fixes, and those Google says are exploited in the wild ("an exploit for CVE-... exists in the wild").
 const chrome = []
+// Both labels: "Stable updates" and "Extended Stable updates" (even milestones keep getting security updates for
+// weeks after Chrome moved on; Electron lines follow those patch releases).
 // The feed returns fewer entries than asked for (about 20) and its "next" link skips the rest: advance by what came.
-for (let start = 1; start < 5000;) {
-  const feed = await (await fetch(`https://chromereleases.googleblog.com/feeds/posts/default/-/Stable%20updates?alt=json&max-results=150&start-index=${start}`, { headers: { 'user-agent': 'electron-app-audit-data' } })).json()
+const seenPosts = new Set()
+for (const label of ['Stable%20updates', 'Extended%20Stable%20updates']) for (let start = 1; start < 5000;) {
+  const feed = await (await fetch(`https://chromereleases.googleblog.com/feeds/posts/default/-/${label}?alt=json&max-results=150&start-index=${start}`, { headers: { 'user-agent': 'electron-app-audit-data' } })).json()
   const entries = feed.feed?.entry ?? []
   if (entries.length === 0) break
   start += entries.length
   for (const e of entries) {
+    const id = String(e.id?.$t ?? '')
+    if (seenPosts.has(id)) continue
+    seenPosts.add(id)
     const title = String(e.title?.$t ?? '')
     if (!/Desktop/i.test(title) || /ChromeOS|Android|iOS/i.test(title)) continue
     const text = String(e.content?.$t ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
@@ -60,7 +66,7 @@ const rows = releases.map((r) => ({ version: r.version, date: r.date, chrome: r.
 const named = new Set(rows.flatMap((r) => r.fixes ?? []))
 const data = {
   built: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
-  sources: ['https://releases.electronjs.org/releases.json', 'https://github.com/electron/electron/releases', 'https://github.com/cisagov/kev-data', 'https://chromereleases.googleblog.com/search/label/Stable%20updates'],
+  sources: ['https://releases.electronjs.org/releases.json', 'https://github.com/electron/electron/releases', 'https://github.com/cisagov/kev-data', 'https://chromereleases.googleblog.com/search/label/Stable%20updates', 'https://chromereleases.googleblog.com/search/label/Extended%20Stable%20updates'],
   releases: rows,
   chrome: chrome.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
   kev: [...new Set([...named, ...chrome.flatMap((c) => c.cves)])].filter((id) => kevAll.has(id)).sort()

@@ -51,9 +51,10 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   with 24 named security fixes, 2 of them exploited in the wild; the line ended 2023-02-08, since then 33 fixes for
   vulnerabilities exploited in the wild; 50 Electron advisories), Logseq 0.10.15 (Electron
   38.4.0) and Postman 12.42.3 (Electron 38.8.6) - both lines ended 2026-03-10 (7 exploited Chromium fixes since).
-- Insomnia 13.5.0 (Electron 43.2.0) and Mattermost 6.4.3 (Electron 45.2.1) lack 16 and 21 Chromium security fixes
-  that later releases of their own Electron lines carry; Ferdium 7.2.3 is 36 releases behind its line (Electron
-  43.3.0, 12 Electron advisories).
+- Chromium security fixes that later releases of the apps' own Electron lines carry, missing in the apps: Mattermost
+  6.4.3 (Electron 45.2.1) 420, one of them exploited in the wild; Obsidian 1.16.2 and Bitwarden 2026.11.2 (Electron
+  45.3.4 / 45.4.1, Chromium 156.0.8078.100) 282; Element 1.12.38 51; Insomnia 13.5.0 16; Beekeeper Studio 10.
+  Ferdium 7.2.3 is 36 releases behind its line (Electron 43.3.0, 12 Electron advisories).
 - Of the apps on supported lines, only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release
   behind.
 - 12 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
@@ -73,7 +74,7 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   (releases.electronjs.org), the security fixes named in its release notes
   (GitHub releases of electron/electron), Chrome's desktop security updates
   with their CVEs and the ones Google reports exploited in the wild (Chrome
-  Releases blog), and CISA's KEV catalog.
+  Releases blog: stable and extended stable updates), and CISA's KEV catalog.
 - **Packages:** `node_modules/**/package.json` inside `app.asar` (read
   without unpacking) or `resources/app/`; OSV querybatch.
 
@@ -82,12 +83,12 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
 - Electron's release notes name security fixes for most lines, but from
   Electron 34 to 38 (2025) almost none: those lines took Chromium's security
   updates by moving to newer Chromium patch releases. Chromium CVEs are named
-  from Chrome's own desktop security updates (Chrome Releases blog) when they
-  fall in the app's Chromium milestone between its Chromium version and the
-  newest one of its Electron line. Electron lines keep taking patches of
-  their milestone after Chrome itself has moved on; the CVEs of those patches
-  are announced under later milestones and are counted as "Chromium updates",
-  not named.
+  from Chrome's own desktop security updates (Chrome Releases blog, stable and
+  extended stable) when they fall in the app's Chromium milestone between its
+  Chromium version and the newest one of its Electron line. Patch releases of
+  a milestone that Chrome published neither as stable nor as extended stable
+  (odd milestones, after Chrome moved on) are counted as "Chromium updates",
+  their CVEs not named.
 - For unsupported lines, fixes released later in supported lines are likely,
   not certain, to affect the old line.
 - AppImages (compressed images) and apps installed elsewhere are not found
