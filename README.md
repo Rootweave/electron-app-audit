@@ -91,6 +91,10 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   a milestone that Chrome published neither as stable nor as extended stable
   (odd milestones, after Chrome moved on) are counted as "Chromium updates",
   their CVEs not named.
+- Chrome's CVE lists include fixes for browser features Electron apps do
+  not contain (address bar, downloads UI, payments, extensions): the Chromium
+  counts are an upper bound of what affects a given app. Fixes flagged as
+  exploited in the wild are mostly in shared parts (V8, Skia, ANGLE, media).
 - For unsupported lines, fixes released later in supported lines are likely,
   not certain, to affect the old line.
 - AppImages (compressed images) and apps installed elsewhere are not found
