@@ -8,7 +8,7 @@ const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000a-\u001f\u007
 const say = (s: string): void => { console.log(clean(s)) }
 const warn = (s: string): void => { console.error(clean(s)) }
 
-const HELP = `Usage: electron-app-audit [--path DIR]... [--json | --cyclonedx]
+const HELP = `Usage: electron-app-audit [--path DIR]... [--json | --cyclonedx] [--all]
 
 Finds the Electron apps installed on this machine (macOS /Applications,
 Windows Program Files and %LOCALAPPDATA%, Linux /opt, /usr/lib, /usr/share,
@@ -21,6 +21,8 @@ Options:
   --path DIR   look for Electron apps in DIR (the app's folder or a folder
                holding apps) instead of the usual places; may be repeated
   --json       JSON output
+  --all        list every npm package with advisories (default: the 10 with
+               the most per app)
   --no-update-check
                do not ask the apps' update feeds for newer versions
   --cyclonedx  CycloneDX 1.6 SBOM: apps with Electron, Chromium and their npm
@@ -41,6 +43,7 @@ async function main (argv: string[]): Promise<number> {
   let json = false
   let cyclonedx = false
   let updates = true
+  let all = false
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k] as string
     if (a === '--help' || a === '-h') { console.log(HELP); return 0 }
@@ -48,6 +51,7 @@ async function main (argv: string[]): Promise<number> {
     if (a === '--json') { json = true; continue }
     if (a === '--cyclonedx') { cyclonedx = true; continue }
     if (a === '--no-update-check') { updates = false; continue }
+    if (a === '--all') { all = true; continue }
     if (a === '--path') { const v = argv[k + 1]; if (v === undefined || v.startsWith('--')) { warn('electron-app-audit: --path needs a folder'); return 2 } if (!existsSync(v)) { warn(`electron-app-audit: no folder ${v}`); return 2 } paths.push(v); k++; continue }
     warn(`electron-app-audit: unknown argument ${a} (see --help)`)
     return 2
@@ -75,7 +79,12 @@ async function main (argv: string[]): Promise<number> {
     if (s.endOfLife !== undefined) say(`  Electron ${s.electron.split('.')[0]} is no longer supported (last release ${s.endOfLife.lastRelease}); since then ${s.endOfLife.fixesSince.length} named security fixes in supported lines and ${s.endOfLife.chromiumFixesSince} Chromium security fixes${[...new Set([...s.endOfLife.kevSince, ...s.endOfLife.chromiumExploitedSince])].length > 0 ? `; exploited in the wild: ${[...new Set([...s.endOfLife.kevSince, ...s.endOfLife.chromiumExploitedSince])].sort().join(', ')}` : ''}`)
     if (r.electronAdvisories.length > 0) say(`  Electron advisories: ${r.electronAdvisories.join(', ')}`)
     if (r.update?.newer === true) say(`  A newer version of the app is available: ${r.update.latest} (its update feed; whether it moved to a newer Electron is not known until installed)`)
-    for (const f of r.findings) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${f.advisories.join(', ')}`)
+    // The packages with the most advisories first; at most 10 per app unless --all.
+    const sorted = [...r.findings].sort((a, b) => b.advisories.length - a.advisories.length || (a.package < b.package ? -1 : 1))
+    const shown = all ? sorted : sorted.slice(0, 10)
+    if (sorted.length > shown.length) say(`  npm packages with advisories: ${sorted.length} (the ${shown.length} with the most below; --all lists every one)`)
+    const ids = (list: string[]): string => (all || list.length <= 6 ? list.join(', ') : `${list.slice(0, 6).join(', ')}, ... (${list.length} advisories)`)
+    for (const f of shown) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${ids(f.advisories)}`)
   }
   say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} run an unsupported Electron, lack security updates of their Electron line, or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
   return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0

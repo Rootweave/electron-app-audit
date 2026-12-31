@@ -37,6 +37,7 @@ node dist/cli.js                 # the Electron apps installed in the usual plac
 node dist/cli.js --path DIR      # an app's folder, or a folder holding apps
 node dist/cli.js --json
 node dist/cli.js --cyclonedx      # CycloneDX 1.6 SBOM (validated against the official schema)
+node dist/cli.js --all            # every package with advisories, every advisory id (text output)
 ```
 
 Example (Obsidian 1.16.2 for Linux, from its GitHub release, 2026-12-31):
