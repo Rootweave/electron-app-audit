@@ -12,3 +12,4 @@
 - Safe reads of app files (no symbolic links, devices or FIFOs); snaps: only the current revision; pre-releases and
   lines newer than the data; release notes: backported CVEs in any section; Chrome posts: every CVE in an "in the wild"
   sentence.
+- Newer app versions from the apps' own update feeds (app-update.yml: github, generic); `--no-update-check`.

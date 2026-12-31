@@ -21,13 +21,16 @@ Options:
   --path DIR   look for Electron apps in DIR (the app's folder or a folder
                holding apps) instead of the usual places; may be repeated
   --json       JSON output
+  --no-update-check
+               do not ask the apps' update feeds for newer versions
   --cyclonedx  CycloneDX 1.6 SBOM: apps with Electron, Chromium and their npm
                packages nested, and their vulnerabilities
   --version    print the version
   --help       print this help
 
-Exit status: 0 nothing found, 1 an app lacks security fixes or ships packages
-with advisories, 2 incomplete or wrong usage.`
+Exit status: 0 nothing found, 1 an app runs an unsupported Electron, lacks
+security updates of its Electron line or ships packages with advisories,
+2 incomplete or wrong usage.`
 
 // What counts (exit status, summary): an unsupported line, later releases of the line that carry Chromium updates or
 // named security fixes, Electron advisories, packages with advisories.
@@ -37,19 +40,21 @@ async function main (argv: string[]): Promise<number> {
   const paths: string[] = []
   let json = false
   let cyclonedx = false
+  let updates = true
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k] as string
     if (a === '--help' || a === '-h') { console.log(HELP); return 0 }
     if (a === '--version') { try { console.log(String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version)) } catch { console.log('unknown') } return 0 }
     if (a === '--json') { json = true; continue }
     if (a === '--cyclonedx') { cyclonedx = true; continue }
+    if (a === '--no-update-check') { updates = false; continue }
     if (a === '--path') { const v = argv[k + 1]; if (v === undefined || v.startsWith('--')) { warn('electron-app-audit: --path needs a folder'); return 2 } if (!existsSync(v)) { warn(`electron-app-audit: no folder ${v}`); return 2 } paths.push(v); k++; continue }
     warn(`electron-app-audit: unknown argument ${a} (see --help)`)
     return 2
   }
   const warnings: string[] = []
   const apps = findApps(paths.length > 0 ? paths.map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
-  const result = await auditApps(apps)
+  const result = await auditApps(apps, { updates })
   for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
   if (cyclonedx) {
     let version = '0.0.0'
@@ -69,6 +74,7 @@ async function main (argv: string[]): Promise<number> {
     if (s.chromiumMissing.length > 0) say(`  Chromium security fixes its Electron line has and it lacks: ${s.chromiumMissing.length}${s.chromiumMissingExploited.length > 0 ? `, exploited in the wild: ${s.chromiumMissingExploited.join(', ')}` : ''}`)
     if (s.endOfLife !== undefined) say(`  Electron ${s.electron.split('.')[0]} is no longer supported (last release ${s.endOfLife.lastRelease}); since then ${s.endOfLife.fixesSince.length} named security fixes in supported lines and ${s.endOfLife.chromiumFixesSince} Chromium security fixes${[...new Set([...s.endOfLife.kevSince, ...s.endOfLife.chromiumExploitedSince])].length > 0 ? `; exploited in the wild: ${[...new Set([...s.endOfLife.kevSince, ...s.endOfLife.chromiumExploitedSince])].sort().join(', ')}` : ''}`)
     if (r.electronAdvisories.length > 0) say(`  Electron advisories: ${r.electronAdvisories.join(', ')}`)
+    if (r.update?.newer === true) say(`  A newer version of the app is available: ${r.update.latest} (its update feed; whether it moved to a newer Electron is not known until installed)`)
     for (const f of r.findings) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${f.advisories.join(', ')}`)
   }
   say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} run an unsupported Electron, lack security updates of their Electron line, or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)

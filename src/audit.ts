@@ -5,7 +5,8 @@ import type { App } from './discover.js'
 import { electronVersion, type ElectronVersion } from './electron.js'
 import { osvAdvisories, timedFetch, type Fetcher } from './osv.js'
 import { appContents } from './packages.js'
-import { electronStatus, loadSecurityData, type ElectronStatus, type SecurityData } from './security.js'
+import { compareVersions, electronStatus, loadSecurityData, type ElectronStatus, type SecurityData } from './security.js'
+import { latestAppVersion, type AppUpdate } from './updates.js'
 
 export interface PackageFinding { package: string, version: string, how: 'shipped' | 'inlined', path: string, advisories: string[] }
 export interface AppResult {
@@ -21,13 +22,16 @@ export interface AppResult {
   shipped: number
   inlined?: number
   findings: PackageFinding[]
+  /** The newest version the app's own update feed offers (electron-builder's app-update.yml), and whether it is newer
+   * than the installed one. */
+  update?: AppUpdate & { newer: boolean }
 }
-export interface AuditResult { apps: AppResult[], dataBuilt: string, warnings: string[], incomplete: boolean }
+export interface AuditResult { apps: AppResult[], dataBuilt: string, warnings: string[], notes: string[], incomplete: boolean }
 
 type Detect = { detectInlined: (manifest: object, files: Map<string, string>) => Array<{ name: string, version: string | null, evidence: Array<{ file: string }> }> }
 const loadDetection = async (): Promise<Detect | null> => { try { return (await import('@rootweave/inlined-dependency-audit' as string)) as Detect } catch { return null } }
 
-export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?: SecurityData, detection?: Detect | null } = {}): Promise<AuditResult> {
+export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?: SecurityData, detection?: Detect | null, updates?: boolean } = {}): Promise<AuditResult> {
   const fetcher = options.fetch ?? timedFetch
   const data = options.data ?? loadSecurityData()
   const detection = options.detection === undefined ? await loadDetection() : options.detection
@@ -64,5 +68,14 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
       findings
     }
   })
-  return { apps: results, dataBuilt: data.built, warnings: [...warnings, ...errors], incomplete: errors.length > 0 }
+  // The apps' own update feeds: is a newer version of the app available?
+  const notes: string[] = []
+  if (options.updates !== false) {
+    for (const r of results) {
+      const u = await latestAppVersion(r.app.resources, fetcher, notes)
+      const installed = r.app.version ?? r.appVersion
+      if (u !== null && installed !== undefined && /^\d+\.\d+\.\d+/.test(installed)) r.update = { ...u, newer: compareVersions(u.latest, installed) > 0 }
+    }
+  }
+  return { apps: results, dataBuilt: data.built, warnings: [...warnings, ...errors], notes, incomplete: errors.length > 0 }
 }

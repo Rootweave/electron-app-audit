@@ -53,3 +53,15 @@ test('snap: only the revision "current" points to', { skip: process.platform ===
   symlinkSync('121', join(d, 'slack', 'current'))
   assert.deepEqual(findApps([[d, 6]]).map((a) => a.root), [join(d, 'slack', '121', 'usr', 'lib', 'slack')])
 })
+
+test('update feeds: github latest release and generic latest-*.yml; other providers ignored', async () => {
+  const { latestAppVersion } = await import('../dist/index.js')
+  const d = tmp()
+  writeFileSync(join(d, 'app-update.yml'), 'owner: acme\nrepo: desk\nprovider: github\n')
+  const fetcher = async (url) => (url === 'https://api.github.com/repos/acme/desk/releases/latest' ? { status: 200, text: async () => JSON.stringify({ tag_name: 'v2.1.0' }) } : url === 'https://dl.example.com/app/latest-linux.yml' ? { status: 200, text: async () => 'version: 3.4.5\nfiles: []\n' } : { status: 404, text: async () => '' })
+  assert.deepEqual(await latestAppVersion(d, fetcher, [], 'linux', ''), { provider: 'github', source: 'https://api.github.com/repos/acme/desk/releases/latest', latest: '2.1.0' })
+  writeFileSync(join(d, 'app-update.yml'), 'provider: generic\nurl: https://dl.example.com/app\n')
+  assert.equal((await latestAppVersion(d, fetcher, [], 'linux', ''))?.latest, '3.4.5')
+  writeFileSync(join(d, 'app-update.yml'), 'provider: keygen\naccount: x\n')
+  assert.equal(await latestAppVersion(d, fetcher, [], 'linux', ''), null)
+})

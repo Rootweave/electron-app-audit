@@ -9,3 +9,4 @@ export { auditApps, type AppResult, type AuditResult, type PackageFinding } from
 export { osvAdvisories, type Fetcher } from './osv.js'
 export { toCycloneDX } from './cyclonedx.js'
 export { shippedPackages, type ShippedPackage } from './shipped.js'
+export { latestAppVersion, updateConfig, type AppUpdate } from './updates.js'

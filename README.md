@@ -20,6 +20,9 @@ for each one:
   lines are), and if not, the security fixes released in supported lines
   since its last release;
 - Electron's own advisories for that version (OSV);
+- whether a newer version of the app itself is available, from the app's
+  own update feed (electron-builder's `app-update.yml`: GitHub releases or a
+  generic feed; `--no-update-check` skips it);
 - the npm packages the app ships in `app.asar` (and inlines into its code,
   via [inlined-dependency-audit](https://github.com/Rootweave/inlined-dependency-audit)),
   with OSV advisories.
