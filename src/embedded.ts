@@ -52,7 +52,7 @@ export function findEmbeddedChromium (folders: Array<[string, number]>): Embedde
       const plist = readRegular(join(fw, 'Resources', 'Info.plist'), fw, 1024 * 1024) ?? readRegular(join(fw, 'Versions', 'A', 'Resources', 'Info.plist'), fw, 1024 * 1024)
       const v = plist === null ? undefined : plistValue(plist, 'CFBundleVersion') ?? plistValue(plist, 'CFBundleShortVersionString')
       const chromium = v === undefined ? null : /chromium-(\d+\.0\.\d+\.\d+)/.exec(v)?.[1] ?? null
-      out.push({ root: dir.replace(/\/Contents\/Frameworks$/, ''), kind: 'cef', library: fw, chromium })
+      out.push({ root: dir.replace(/[\\/]Contents[\\/]Frameworks$/, ''), kind: 'cef', library: fw, chromium })
       return
     }
     const lib = entries.find((e) => LIB.test(e))
