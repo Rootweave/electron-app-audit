@@ -37,9 +37,10 @@ node dist/cli.js --cyclonedx      # CycloneDX 1.6 SBOM (validated against the of
 Example (Obsidian 1.16.2 for Linux, from its GitHub release, 2026-12-31):
 
 ```
-obsidian-1.16.2 1.16.2 (/tmp/apps/obsidian-1.16.2)
+obsidian 1.16.2 (/tmp/apps/obsidian-1.16.2)
   Electron 45.3.4 (Chromium 156.0.8078.100), released 2026-11-17
   10 later releases of Electron 45 (newest 45.8.3, Chromium 156.0.8078.159): 6 Chromium updates, 0 named security fixes
+  Chromium security fixes its Electron line has and it lacks: 282
 ```
 
 ## Measured (2026-12-31)
