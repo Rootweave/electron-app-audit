@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // electron-app-audit: the Electron apps installed on this machine (or in --path folders): Electron version, the
 // security fixes it lacks, and the npm packages they ship with OSV advisories (see HELP).
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { appContents, appImageFolders, applicationFolders, auditApps, findAppImages, findApps, openAppImage, toCycloneDX, type AppResult } from './index.js'
 
@@ -19,8 +19,9 @@ exploited in the wild, CISA KEV), whether the line is still supported, and
 the npm packages the app ships with OSV advisories.
 
 Options:
-  --path DIR   look for Electron apps in DIR (the app's folder or a folder
-               holding apps) instead of the usual places; may be repeated
+  --path DIR   look for Electron apps in DIR (the app's folder, a folder
+               holding apps, or an AppImage file) instead of the usual
+               places; may be repeated
   --json       JSON output
   --all        list every npm package with advisories (default: the 10 with
                the most per app)
@@ -58,9 +59,12 @@ async function main (argv: string[]): Promise<number> {
     return 2
   }
   const warnings: string[] = []
-  const apps = findApps(paths.length > 0 ? paths.map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
+  const apps = findApps(paths.length > 0 ? paths.filter((p) => !/\.appimage$/i.test(p)).map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
   // AppImages (Linux): in the given folders, or the usual download folders.
-  if (paths.length > 0 || process.platform === 'linux') for (const file of findAppImages(paths.length > 0 ? paths : appImageFolders())) apps.push({ root: file, resources: '', name: basename(file), platform: 'linux', appImage: true })
+  // --path may also name an AppImage file itself.
+  const files = paths.filter((p) => /\.appimage$/i.test(p) && statSync(p).isFile())
+  const folders = paths.filter((p) => !files.includes(p))
+  if (paths.length > 0 || process.platform === 'linux') for (const file of [...files, ...findAppImages(paths.length > 0 ? folders : appImageFolders())]) apps.push({ root: file, resources: '', name: basename(file), platform: 'linux', appImage: true })
   const result = await auditApps(apps, { updates })
   for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
   if (cyclonedx) {

@@ -51,10 +51,10 @@ obsidian 1.16.2 (/tmp/apps/obsidian-1.16.2)
 
 ## Measured (2026-12-31)
 
-The current Linux builds of 18 popular Electron apps (`scripts/fetch-linux-apps.sh`: GitHub releases, vendors'
+The current Linux builds of 19 popular Electron apps (Joplin as an AppImage) (`scripts/fetch-linux-apps.sh`: GitHub releases, vendors'
 downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`):
 
-- 3 run an Electron line that is no longer supported: Hyper 3.4.1 (Electron 20.3.6, 6 releases behind its own line
+- 4 run an Electron line that is no longer supported (Joplin 3.7.27 on Electron 42.11.18 too): Hyper 3.4.1 (Electron 20.3.6, 6 releases behind its own line
   with 24 named security fixes, 2 of them exploited in the wild; the line ended 2023-02-08, since then 33 fixes for
   vulnerabilities exploited in the wild; 50 Electron advisories), Postman 12.42.3 (Electron 38.8.6; the line ended
   2026-03-10, 7 exploited fixes since) and Logseq 2.0.4 (Electron 42.11.16; the line ended 2026-10-21, 1,338
@@ -65,7 +65,7 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   Ferdium 7.2.3 is 36 releases behind its line (Electron 43.3.0, 12 Electron advisories).
 - Of the apps on supported lines, only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release
   behind.
-- 12 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
+- 13 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
 
 ## How
 
