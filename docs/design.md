@@ -6,6 +6,8 @@
    2-3). An app is a folder with `resources/app.asar` or `resources/app/package.json` (macOS: `Contents/Resources`
    and the Electron Framework). snap: only the revision `current` points to; Squirrel (Windows): only the newest
    `app-<version>`; the platform an app is built for (`.app`: darwin, `.exe` next to resources: win32, else linux).
+   AppImages (`appimage.ts`, `squashfs.ts`): the squashfs 4.0 image after the ELF runtime, read in place (gzip or
+   zstd blocks; block sizes and lengths checked) through the same `Source` interface as the file system.
 2. **Electron version** (`electron.ts`): macOS framework `Info.plist` (XML or binary, `bplist.ts`); else the
    executable's user agent strings `Electron/x.y.z` and `Chrome/a.b.c.d` (chunked scan with overlap); else the
    `version` file.
@@ -26,7 +28,9 @@
    files through `safe.ts`) or `resources/app/`; inlined packages via @rootweave/inlined-dependency-audit; OSV.
 6. **Update feeds** (`updates.ts`): electron-builder's `app-update.yml` (github: latest release with a plain version
    tag; generic: latest*.yml for the app's platform, 256 KB cap).
-7. **Output**: text (top 10 packages per app unless `--all`), JSON, CycloneDX 1.6.
+7. **Other Chromium embedders** (`embedded.ts`): CEF (`libcef.so`/`libcef.dll`, `Chromium Embedded Framework.framework`) and
+   QtWebEngine (`libQt5/6WebEngineCore`): the Chromium version from their binaries, and the Chrome fixes released since it.
+8. **Output**: text (top 10 packages per app unless `--all`), JSON, CycloneDX 1.6.
 
 ## Counting (exit status, summary)
 
@@ -37,4 +41,6 @@ without any security content does not count.
 ## Known limits
 
 Chromium counts are an upper bound (browser-only features); patch releases of odd milestones that Chrome published
-neither as stable nor extended stable are counted as "Chromium updates" without CVEs; AppImages are not read yet.
+neither as stable nor extended stable are counted as "Chromium updates" without CVEs. CEF and QtWebEngine builds
+backport fixes the tool cannot see; their counts are Chrome fixes since the Chromium version, not proven missing
+fixes.
