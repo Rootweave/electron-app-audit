@@ -42,6 +42,6 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@rootweave/inlined-dependency-audit": "^0.1.1"
+    "@rootweave/inlined-dependency-audit": "^0.1.2"
   }
 }
