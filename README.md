@@ -30,6 +30,14 @@ for each one:
   via [inlined-dependency-audit](https://github.com/Rootweave/inlined-dependency-audit)),
   with OSV advisories.
 
+It also finds Chromium embedded without Electron - the Chromium Embedded
+Framework (CEF: Spotify, Steam, OBS) and QtWebEngine - and reports their
+Chromium version and the Chrome security fixes released since (an upper
+bound: there is no release line to compare with). Example: Spotify
+1.3.12.2781 for Linux (2026-12-31) embeds CEF with Chromium 156.0.8078.80;
+1,338 Chrome security fixes were released after it, one of them for a
+vulnerability exploited in the wild.
+
 ## Usage
 
 Node.js 22.15 or later. Run it with npx (nothing to install), or install it

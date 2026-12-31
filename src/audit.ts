@@ -8,6 +8,7 @@ import { appContents } from './packages.js'
 import { openAppImage } from './appimage.js'
 import { compareVersions, electronStatus, loadSecurityData, type ElectronStatus, type SecurityData } from './security.js'
 import { latestAppVersion, type AppUpdate } from './updates.js'
+import { chromiumFixesAfter, type EmbeddedChromium } from './embedded.js'
 
 export interface PackageFinding { package: string, version: string, how: 'shipped' | 'inlined', path: string, advisories: string[] }
 export interface AppResult {
@@ -27,12 +28,13 @@ export interface AppResult {
    * than the installed one. */
   update?: AppUpdate & { newer: boolean }
 }
-export interface AuditResult { apps: AppResult[], dataBuilt: string, warnings: string[], notes: string[], incomplete: boolean }
+export interface EmbeddedResult extends EmbeddedChromium { fixesAfter?: { fixes: number, exploited: string[], newestChrome?: string } }
+export interface AuditResult { apps: AppResult[], /** Chromium embedded without Electron (CEF, QtWebEngine). */ embedded: EmbeddedResult[], dataBuilt: string, warnings: string[], notes: string[], incomplete: boolean }
 
 type Detect = { detectInlined: (manifest: object, files: Map<string, string>) => Array<{ name: string, version: string | null, evidence: Array<{ file: string }> }> }
 const loadDetection = async (): Promise<Detect | null> => { try { return (await import('@rootweave/inlined-dependency-audit' as string)) as Detect } catch { return null } }
 
-export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?: SecurityData, detection?: Detect | null, updates?: boolean } = {}): Promise<AuditResult> {
+export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?: SecurityData, detection?: Detect | null, updates?: boolean, embedded?: EmbeddedChromium[] } = {}): Promise<AuditResult> {
   const fetcher = options.fetch ?? timedFetch
   const data = options.data ?? loadSecurityData()
   const detection = options.detection === undefined ? await loadDetection() : options.detection
@@ -97,5 +99,8 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
       if (u !== null && !Number.isNaN(order)) r.update = { ...u, newer: order > 0 }
     }
   }
-  return { apps: results, dataBuilt: data.built, warnings: [...warnings, ...errors], notes, incomplete: errors.length > 0 }
+  // Chromium embedded without Electron (not inside an Electron app found above).
+  const electronRoots = new Set(apps.map((a) => a.root))
+  const embedded: EmbeddedResult[] = (options.embedded ?? []).filter((e) => !electronRoots.has(e.root)).map((e) => ({ ...e, ...(e.chromium !== null ? { fixesAfter: chromiumFixesAfter(e.chromium, data) } : {}) }))
+  return { apps: results, embedded, dataBuilt: data.built, warnings: [...warnings, ...errors], notes, incomplete: errors.length > 0 }
 }

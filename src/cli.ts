@@ -3,7 +3,7 @@
 // security fixes it lacks, and the npm packages they ship with OSV advisories (see HELP).
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
-import { appContents, appImageFolders, applicationFolders, auditApps, findAppImages, findApps, openAppImage, toCycloneDX, type AppResult } from './index.js'
+import { appContents, appImageFolders, applicationFolders, auditApps, findAppImages, findApps, findEmbeddedChromium, openAppImage, toCycloneDX, type AppResult } from './index.js'
 
 const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '?')
 const say = (s: string): void => { console.log(clean(s)) }
@@ -65,7 +65,9 @@ async function main (argv: string[]): Promise<number> {
   const files = paths.filter((p) => /\.appimage$/i.test(p) && statSync(p).isFile())
   const folders = paths.filter((p) => !files.includes(p))
   if (paths.length > 0 || process.platform === 'linux') for (const file of [...files, ...findAppImages(paths.length > 0 ? folders : appImageFolders())]) apps.push({ root: file, resources: '', name: basename(file), platform: 'linux', appImage: true })
-  const result = await auditApps(apps, { updates })
+  // Chromium embedded without Electron (CEF, QtWebEngine), in the same places.
+  const embedded = findEmbeddedChromium(paths.length > 0 ? paths.filter((p) => !/\.appimage$/i.test(p)).map((p): [string, number] => [p, 4]) : applicationFolders())
+  const result = await auditApps(apps, { updates, embedded })
   for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
   if (cyclonedx) {
     let version = '0.0.0'
@@ -99,8 +101,12 @@ async function main (argv: string[]): Promise<number> {
     const ids = (list: string[]): string => (all || list.length <= 6 ? list.join(', ') : `${list.slice(0, 6).join(', ')}, ... (${list.length} advisories)`)
     for (const f of shown) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${ids(f.advisories)}`)
   }
-  say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} run an unsupported Electron, lack security updates of their Electron line, or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
-  return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0
+  for (const e of result.embedded) {
+    say(`${basename(e.root)} (${e.root}): ${e.kind === 'cef' ? 'Chromium Embedded Framework' : 'QtWebEngine'}, Chromium ${e.chromium ?? 'version not found'}`)
+    if (e.fixesAfter !== undefined && e.fixesAfter.fixes > 0) say(`  Chrome security fixes released after this Chromium: ${e.fixesAfter.fixes} (some concern parts it may not use)${e.fixesAfter.exploited.length > 0 ? `; exploited in the wild: ${e.fixesAfter.exploited.join(', ')}` : ''}`)
+  }
+  say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}${result.embedded.length > 0 ? ` and ${result.embedded.length} other embedded Chromium` : ''}; ${result.apps.filter(counts).length} run an unsupported Electron, lack security updates of their Electron line, or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
+  return result.incomplete ? 2 : result.apps.some(counts) || result.embedded.some((e) => (e.fixesAfter?.fixes ?? 0) > 0) ? 1 : 0
 }
 
 main(process.argv.slice(2)).then((code) => { process.exitCode = code }, (e) => { warn(`electron-app-audit: ${e instanceof Error ? e.message : String(e)}`); process.exitCode = 2 })
