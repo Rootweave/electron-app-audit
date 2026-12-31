@@ -3,7 +3,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { readRegular } from './safe.js'
 import { join } from 'node:path'
-import { asarIndex, asarRead } from './asar.js'
+import { asarIndex, asarRead, type Source } from './asar.js'
 import { packageOf, packageRootOf, shippedPackages, stripBom, type ShippedPackage } from './shipped.js'
 
 export interface AppContents {
@@ -18,8 +18,8 @@ const ROOT = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/@][^/]*)\/package\.json$/
 const CODE = /\.(c|m)?js(\.map)?$|(^|\/)package\.json$/
 const MAX_TOTAL = 256 * 1024 * 1024
 
-export function appContents (resources: string, warnings: string[] = [], withFiles = false): AppContents {
-  const asar = join(resources, 'app.asar')
+export function appContents (resources: string, warnings: string[] = [], withFiles = false, inner?: { label: string, source: Source }): AppContents {
+  const asar = inner?.label ?? join(resources, 'app.asar')
   const files = new Map<string, string>()
   let manifest: AppContents['manifest'] = {}
   const parseManifest = (text: string): void => {
@@ -28,25 +28,26 @@ export function appContents (resources: string, warnings: string[] = [], withFil
       if (typeof m === 'object' && m !== null) manifest = { ...(typeof m.name === 'string' ? { name: m.name } : {}), ...(typeof m.productName === 'string' ? { productName: m.productName } : {}), ...(typeof m.version === 'string' ? { version: m.version } : {}), ...(m.repository !== undefined ? { repository: m.repository } : {}) }
     } catch {}
   }
-  if (existsSync(asar) && statSync(asar).isFile()) {
+  if (inner !== undefined || (existsSync(asar) && statSync(asar).isFile())) {
+    const source: string | Source = inner?.source ?? asar
     let index
-    try { index = asarIndex(asar) } catch (e) { warnings.push(`${asar}: ${e instanceof Error ? e.message : String(e)}`); return { manifest, shipped: [], files } }
+    try { index = asarIndex(source) } catch (e) { warnings.push(`${asar}: ${e instanceof Error ? e.message : String(e)}`); return { manifest, shipped: [], files } }
     const shipped: ShippedPackage[] = []
     let total = 0
     for (const f of index.files) {
       // Package roots as for unpacked folders (shipped.ts: test/, fixtures/, examples/ are skipped).
       const root = f.path.endsWith('/package.json') && ROOT.test(f.path) ? packageRootOf(f.path) : null
       if (root !== null) {
-        const data = asarRead(asar, index, f, 4 * 1024 * 1024)
+        const data = asarRead(source, index, f, 4 * 1024 * 1024)
         if (data === null) { warnings.push(`${asar}: ${f.path} not readable`); continue }
         const pkg = packageOf(data.toString('utf8'), root, warnings)
         if (pkg !== null) shipped.push(pkg)
         continue
       }
-      if (f.path === 'package.json') { const d = asarRead(asar, index, f, 4 * 1024 * 1024); if (d !== null) parseManifest(d.toString('utf8')) }
+      if (f.path === 'package.json') { const d = asarRead(source, index, f, 4 * 1024 * 1024); if (d !== null) parseManifest(d.toString('utf8')) }
       if (withFiles && CODE.test(f.path) && !/(^|\/)node_modules\//.test(f.path)) {
         if (total + f.size > MAX_TOTAL) continue
-        const d = asarRead(asar, index, f)
+        const d = asarRead(source, index, f)
         if (d === null) { warnings.push(`${asar}: ${f.path} larger than 64 MB or not readable`); continue }
         files.set(f.path, d.toString('utf8'))
         total += f.size

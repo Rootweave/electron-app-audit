@@ -12,19 +12,30 @@ type Entry = { files?: Record<string, Entry>, offset?: unknown, size?: unknown, 
 /** At most this much header JSON (real apps: a few MB). */
 const MAX_HEADER = 64 * 1024 * 1024
 
-/** The files listed in an ASAR archive's header (symbolic links are skipped), and where its contents start. */
-export function asarIndex (archive: string): { files: AsarFile[], base: number } {
-  const fd = openSync(archive, 'r')
+/** Random access to an archive's bytes (a file on disk, or a file inside an AppImage). */
+export interface Source { size: number, read: (offset: number, length: number) => Buffer, /** Files unpacked next to the archive (app.asar.unpacked/<path>), for archives inside images. */ unpacked?: (path: string, max: number) => Buffer | null }
+
+/** A file on disk as a Source. */
+export function fileSource (path: string): Source {
+  const fd = openSync(path, 'r')
   try {
     const size = fstatSync(fd).size
-    const head = Buffer.alloc(16)
-    if (readSync(fd, head, 0, 16, 0) !== 16) throw new Error('not an asar archive (too short)')
+    return { size, read: (offset, length) => { const f = openSync(path, 'r'); try { const b = Buffer.alloc(length); readSync(f, b, 0, length, offset); return b } finally { closeSync(f) } } }
+  } finally { closeSync(fd) }
+}
+
+/** The files listed in an ASAR archive's header (symbolic links are skipped), and where its contents start. */
+export function asarIndex (archive: string | Source): { files: AsarFile[], base: number } {
+  const src = typeof archive === 'string' ? fileSource(archive) : archive
+  {
+    const size = src.size
+    if (size < 16) throw new Error('not an asar archive (too short)')
+    const head = src.read(0, 16)
     if (head.readUInt32LE(0) !== 4) throw new Error('not an asar archive')
     const headerPickle = head.readUInt32LE(4)
     const jsonLength = head.readUInt32LE(12)
     if (jsonLength > MAX_HEADER || 16 + jsonLength > size || headerPickle < jsonLength + 8) throw new Error('not an asar archive (header size)')
-    const json = Buffer.alloc(jsonLength)
-    readSync(fd, json, 0, jsonLength, 16)
+    const json = src.read(16, jsonLength)
     let root: Entry
     try { root = JSON.parse(json.toString('utf8')) as Entry } catch { throw new Error('not an asar archive (header is not JSON)') }
     const base = 8 + headerPickle
@@ -46,23 +57,19 @@ export function asarIndex (archive: string): { files: AsarFile[], base: number }
     }
     walk(root, '', 0)
     return { files, base }
-  } finally { closeSync(fd) }
+  }
 }
 
 /** A file's contents from the archive (or from app.asar.unpacked/); null if it lies outside the archive or is larger
  * than `max`. */
-export function asarRead (archive: string, index: { base: number }, file: AsarFile, max = 64 * 1024 * 1024): Buffer | null {
+export function asarRead (archive: string | Source, index: { base: number }, file: AsarFile, max = 64 * 1024 * 1024): Buffer | null {
   if (file.size > max) return null
   if (file.unpacked) {
-    return readRegular(join(`${archive}.unpacked`, ...file.path.split('/')), `${archive}.unpacked`, max)
+    // Unpacked files live next to an archive on disk (none for archives inside images).
+    return typeof archive === 'string' ? readRegular(join(`${archive}.unpacked`, ...file.path.split('/')), `${archive}.unpacked`, max) : archive.unpacked?.(file.path, max) ?? null
   }
-  const fd = openSync(archive, 'r')
-  try {
-    const total = fstatSync(fd).size
-    const start = index.base + file.offset
-    if (start + file.size > total) return null
-    const out = Buffer.alloc(file.size)
-    readSync(fd, out, 0, file.size, start)
-    return out
-  } finally { closeSync(fd) }
+  const src = typeof archive === 'string' ? fileSource(archive) : archive
+  const start = index.base + file.offset
+  if (start + file.size > src.size) return null
+  return src.read(start, file.size)
 }

@@ -25,6 +25,25 @@ export function plistValue (plist: string | Buffer, key: string): string | undef
   return m?.[1]
 }
 
+/** Scans bytes read in chunks (`read(pos, length)`, null at the end) for Electron's user agent strings. */
+export function scanChunks (read: (pos: number, length: number) => Buffer | null, maxBytes = 512 * 1024 * 1024): { electron?: string, chrome?: string } {
+  const CHUNK = 8 * 1024 * 1024
+  const out: { electron?: string, chrome?: string } = {}
+  let carry = ''
+  for (let pos = 0; pos < maxBytes; pos += CHUNK) {
+    const b = read(pos, CHUNK)
+    if (b === null || b.length === 0) break
+    const text = carry + b.toString('latin1')
+    out.electron ??= /Electron\/(\d{1,3}\.\d{1,3}\.\d{1,3}(?:-(?:alpha|beta|nightly)\.[0-9.]+)?)/.exec(text)?.[1]
+    out.chrome ??= /Chrome\/(\d{2,4}\.\d+\.\d+\.\d+)/.exec(text)?.[1]
+    if (out.electron !== undefined && out.chrome !== undefined) break
+    // A string may straddle two chunks.
+    carry = text.slice(-64)
+    if (b.length < CHUNK) break
+  }
+  return out
+}
+
 /** Scans a file for Electron's user agent strings, in chunks (executables are 100-200 MB). */
 export function scanExecutable (file: string, maxBytes = 512 * 1024 * 1024): { electron?: string, chrome?: string } {
   const CHUNK = 8 * 1024 * 1024

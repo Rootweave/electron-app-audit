@@ -2,7 +2,8 @@
 // electron-app-audit: the Electron apps installed on this machine (or in --path folders): Electron version, the
 // security fixes it lacks, and the npm packages they ship with OSV advisories (see HELP).
 import { existsSync, readFileSync } from 'node:fs'
-import { appContents, applicationFolders, auditApps, findApps, toCycloneDX, type AppResult } from './index.js'
+import { basename } from 'node:path'
+import { appContents, appImageFolders, applicationFolders, auditApps, findAppImages, findApps, openAppImage, toCycloneDX, type AppResult } from './index.js'
 
 const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '?')
 const say = (s: string): void => { console.log(clean(s)) }
@@ -58,12 +59,19 @@ async function main (argv: string[]): Promise<number> {
   }
   const warnings: string[] = []
   const apps = findApps(paths.length > 0 ? paths.map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
+  // AppImages (Linux): in the given folders, or the usual download folders.
+  if (paths.length > 0 || process.platform === 'linux') for (const file of findAppImages(paths.length > 0 ? paths : appImageFolders())) apps.push({ root: file, resources: '', name: basename(file), platform: 'linux', appImage: true })
   const result = await auditApps(apps, { updates })
   for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
   if (cyclonedx) {
     let version = '0.0.0'
     try { version = String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version ?? version) } catch {}
-    console.log(JSON.stringify(toCycloneDX(result, new Map(apps.map((a) => [a.root, appContents(a.resources).shipped])), version), null, 1))
+    const shippedOf = (a: typeof apps[number]): ReturnType<typeof appContents>['shipped'] => {
+      if (a.appImage !== true) return appContents(a.resources).shipped
+      const o = openAppImage(a.root)
+      try { return o?.app.asar !== undefined ? appContents('', [], false, o.app.asar).shipped : [] } finally { o?.close() }
+    }
+    console.log(JSON.stringify(toCycloneDX(result, new Map(apps.map((a) => [a.root, shippedOf(a)])), version), null, 1))
     return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0
   }
   if (json) { console.log(JSON.stringify(result, null, 1)); return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0 }

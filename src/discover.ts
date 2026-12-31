@@ -17,6 +17,8 @@ export interface App {
   version?: string
   /** The platform the app is built for (a .app: darwin; .exe files next to resources/: win32; else linux). */
   platform: 'darwin' | 'win32' | 'linux'
+  /** An AppImage file (root is the file; the app is read inside it). */
+  appImage?: true
 }
 
 /** The application folders to search on this platform (existing ones only), each with how deep to search it. */

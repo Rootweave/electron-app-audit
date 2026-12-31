@@ -72,7 +72,8 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
 - **Apps:** macOS `.app` bundles with the Electron Framework in /Applications
   and ~/Applications; elsewhere folders holding `resources/app.asar` (or
   `resources/app/`) under Program Files, %LOCALAPPDATA% (also Squirrel's
-  `app-<version>` folders), /opt, /usr/lib, /usr/share, snaps and flatpaks.
+  `app-<version>` folders), /opt, /usr/lib, /usr/share, snaps and flatpaks;
+  AppImages, read in place (squashfs) without mounting or unpacking them.
 - **Electron version:** macOS: the Electron Framework's `Info.plist` (XML or
   binary);
   elsewhere the `Electron/x.y.z` and `Chrome/...` strings of Electron's
@@ -106,8 +107,10 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   WebRTC or codecs.
 - For unsupported lines, fixes released later in supported lines are likely,
   not certain, to affect the old line.
-- AppImages (compressed images) and apps installed elsewhere are not found
-  unless given with `--path`.
+- Apps installed elsewhere are not found unless given with `--path`.
+  AppImages are found in ~/Applications, ~/AppImages, ~/.local/bin,
+  ~/Downloads, ~/Desktop and /opt (squashfs images compressed with gzip or
+  zstd; xz-compressed ones are not read).
 
 Why, who needs it, and what exists today: [docs/why.md](docs/why.md).
 

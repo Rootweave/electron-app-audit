@@ -17,3 +17,5 @@
   update feeds: plain version tags only, GitHub names checked, feed files capped at 256 KB, the app's platform; SemVer
   pre-release comparison.
 - Binary property lists (macOS Info.plist in bplist00 form).
+- AppImages: found in the usual folders and read in place (squashfs 4.0, gzip/zstd): Electron version from the image's
+  executable, app.asar (and app.asar.unpacked) inside it.

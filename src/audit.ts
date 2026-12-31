@@ -5,6 +5,7 @@ import type { App } from './discover.js'
 import { electronVersion, type ElectronVersion } from './electron.js'
 import { osvAdvisories, timedFetch, type Fetcher } from './osv.js'
 import { appContents } from './packages.js'
+import { openAppImage } from './appimage.js'
 import { compareVersions, electronStatus, loadSecurityData, type ElectronStatus, type SecurityData } from './security.js'
 import { latestAppVersion, type AppUpdate } from './updates.js'
 
@@ -38,9 +39,22 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
   const warnings: string[] = []
   const errors: string[] = []
   const rows = apps.map((app) => {
-    const electron = electronVersion(app.root)
+    let electron
+    let contents
+    if (app.appImage === true) {
+      // Read inside the image (squashfs), closed again right after.
+      let opened = null
+      try { opened = openAppImage(app.root) } catch (e) { warnings.push(`${app.root}: ${e instanceof Error ? e.message : String(e)}`) }
+      try {
+        electron = opened?.app.electron ?? null
+        contents = opened?.app.asar !== undefined ? appContents('', warnings, detection !== null, opened.app.asar) : { manifest: {}, shipped: [], files: new Map<string, string>() }
+        if (opened !== null && opened.app.name !== app.name) app = { ...app, name: opened.app.name }
+      } finally { opened?.close() }
+    } else {
+      electron = electronVersion(app.root)
+      contents = appContents(app.resources, warnings, detection !== null)
+    }
     if (electron === null) warnings.push(`${app.root}: Electron version not found`)
-    const contents = appContents(app.resources, warnings, detection !== null)
     const inlined = detection === null ? [] : detection.detectInlined({ name: contents.manifest.name ?? app.name, version: contents.manifest.version ?? '0.0.0' }, contents.files).filter((i) => i.version !== null)
     return { app, electron, contents, inlined }
   })
@@ -59,7 +73,7 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
     return {
       app,
       ...(app.version === undefined && contents.manifest.version !== undefined ? { appVersion: contents.manifest.version } : {}),
-      ...(!app.root.endsWith('.app') && (contents.manifest.productName ?? contents.manifest.name) !== undefined ? { appName: contents.manifest.productName ?? contents.manifest.name } : {}),
+      ...(!app.root.endsWith('.app') && app.appImage !== true && (contents.manifest.productName ?? contents.manifest.name) !== undefined ? { appName: contents.manifest.productName ?? contents.manifest.name } : {}),
       electron,
       status: electron !== null ? electronStatus(electron.electron, data, electron.chrome) : null,
       electronAdvisories: electron !== null ? ids('electron', electron.electron) : [],
@@ -72,7 +86,7 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
   const notes: string[] = []
   if (options.updates !== false) {
     for (const r of results) {
-      const u = await latestAppVersion(r.app.resources, fetcher, notes, r.app.platform)
+      const u = r.app.appImage === true ? null : await latestAppVersion(r.app.resources, fetcher, notes, r.app.platform)
       const installed = r.app.version ?? r.appVersion
       const order = u === null || installed === undefined ? NaN : compareVersions(u.latest, installed)
       // Only versions that compare (odd version strings: no claim).
