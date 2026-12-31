@@ -72,8 +72,9 @@ async function main (argv: string[]): Promise<number> {
     try { version = String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version ?? version) } catch {}
     const shippedOf = (a: typeof apps[number]): ReturnType<typeof appContents>['shipped'] => {
       if (a.appImage !== true) return appContents(a.resources).shipped
-      const o = openAppImage(a.root)
-      try { return o?.app.asar !== undefined ? appContents('', [], false, o.app.asar).shipped : [] } finally { o?.close() }
+      // A damaged image (already a warning of the audit): no packages listed.
+      let o: ReturnType<typeof openAppImage> = null
+      try { o = openAppImage(a.root); return o?.app.asar !== undefined ? appContents('', [], false, o.app.asar).shipped : [] } catch { return [] } finally { o?.close() }
     }
     console.log(JSON.stringify(toCycloneDX(result, new Map(apps.map((a) => [a.root, shippedOf(a)])), version), null, 1))
     return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0

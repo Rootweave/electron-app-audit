@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import * as zlib from 'node:zlib'
 
 export interface SquashEntry { path: string, type: 'dir' | 'file' | 'other', size: number, inode: Inode }
-interface Inode { type: number, blocksStart?: number, fragment?: number, fragOffset?: number, fileSize?: number, blockSizes?: number[], dirBlock?: number, dirOffset?: number, dirSize?: number }
+interface Inode { type: number, blocksStart?: number, fragment?: number, fragOffset?: number, fileSize?: number, /** Where the block size list is (read when the file is read) and how many blocks. */ blockList?: { block: number, offset: number, count: number }, dirBlock?: number, dirOffset?: number, dirSize?: number }
 
 const META = 8192
 
@@ -20,7 +20,8 @@ export class SquashFS {
   constructor (file: string, offset = 0) {
     this.fd = openSync(file, 'r')
     this.base = offset
-    const sb = this.read(0, 96)
+    let sb: Buffer
+    try { sb = this.read(0, 96) } catch (e) { closeSync(this.fd); throw e }
     if (sb.toString('latin1', 0, 4) !== 'hsqs') { closeSync(this.fd); throw new Error('not a squashfs image') }
     const major = sb.readUInt16LE(28)
     const compression = sb.readUInt16LE(20)
@@ -84,7 +85,17 @@ export class SquashFS {
     return Buffer.concat(parts)
   }
 
+  private readonly inodeCache = new Map<bigint, Inode>()
   private inode (ref: bigint): Inode {
+    const hit = this.inodeCache.get(ref)
+    if (hit !== undefined) return hit
+    const n = this.parseInode(ref)
+    if (this.inodeCache.size > 100000) this.inodeCache.clear()
+    this.inodeCache.set(ref, n)
+    return n
+  }
+
+  private parseInode (ref: bigint): Inode {
     const block = this.sb.inodeTable + Number(ref >> 16n)
     const offset = Number(ref & 0xffffn)
     const head = this.metaBytes(block, offset, 16)
@@ -102,9 +113,9 @@ export class SquashFS {
       const hasFrag = fragment !== 0xffffffff
       const n = hasFrag ? Math.floor(fileSize / bs) : Math.ceil(fileSize / bs)
       if (n > 4 * 1024 * 1024) throw new Error('squashfs: file too large')
-      const sizes = this.metaBytes(block, offset + fixed, n * 4)
-      const blockSizes = Array.from({ length: n }, (_, i) => sizes.readUInt32LE(i * 4))
-      return { type, blocksStart, fileSize, fragment, fragOffset, blockSizes }
+      // Not more blocks than the image could hold.
+      if (n * 1 > this.sb.bytesUsed) throw new Error('squashfs: file larger than the image')
+      return { type, blocksStart, fileSize, fragment, fragOffset, blockList: { block, offset: offset + fixed, count: n } }
     }
     return { type }
   }
@@ -150,30 +161,36 @@ export class SquashFS {
   /** `length` bytes of a regular file from `offset` (decompressing only the blocks that hold them). */
   readFile (entry: SquashEntry, offset = 0, length = entry.size): Buffer {
     const n = entry.inode
-    if (n.fileSize === undefined || n.blockSizes === undefined || n.blocksStart === undefined) throw new Error('squashfs: not a regular file')
+    if (n.fileSize === undefined || n.blockList === undefined || n.blocksStart === undefined) throw new Error('squashfs: not a regular file')
     const end = Math.min(n.fileSize, offset + length)
     if (offset >= end) return Buffer.alloc(0)
     const bs = this.sb.blockSize
     const parts: Buffer[] = []
     let at = n.blocksStart
-    for (let i = 0; i < n.blockSizes.length; i++) {
-      const word = n.blockSizes[i] as number
+    // The block sizes up to the last block needed (blocks before it give the positions).
+    const needed = Math.min(n.blockList.count, Math.ceil(end / bs))
+    const sizes = this.metaBytes(n.blockList.block, n.blockList.offset, needed * 4)
+    for (let i = 0; i < needed; i++) {
+      const word = sizes.readUInt32LE(i * 4)
       const size = word & 0xffffff
       const blockStart = i * bs
+      const expected = Math.min(bs, n.fileSize - blockStart)
+      if (size > bs) throw new Error('squashfs: data block larger than the block size')
       if (blockStart + bs > offset && blockStart < end) {
         // Size 0: a sparse block of zeros.
-        const data = size === 0 ? Buffer.alloc(Math.min(bs, n.fileSize - blockStart)) : (word & 0x1000000) !== 0 ? this.read(at, size) : this.decompress(this.read(at, size), bs)
-        parts.push(data.subarray(Math.max(0, offset - blockStart), Math.min(data.length, end - blockStart)))
+        const data = size === 0 ? Buffer.alloc(expected) : (word & 0x1000000) !== 0 ? this.read(at, size) : this.decompress(this.read(at, size), bs)
+        if (data.length < expected) throw new Error('squashfs: data block shorter than expected')
+        parts.push(data.subarray(Math.max(0, offset - blockStart), Math.min(expected, end - blockStart)))
       }
       at += size
-      if (blockStart >= end) break
     }
-    const tailStart = n.blockSizes.length * bs
+    const tailStart = n.blockList.count * bs
     if (n.fragment !== undefined && n.fragment !== 0xffffffff && end > tailStart) {
       const f = this.fragment(n.fragment)
       const size = f.size & 0xffffff
       const block = (f.size & 0x1000000) !== 0 ? this.read(f.start, size) : this.decompress(this.read(f.start, size), bs)
       const fo = n.fragOffset ?? 0
+      if (fo + (n.fileSize - tailStart) > block.length) throw new Error('squashfs: fragment shorter than the file tail')
       parts.push(block.subarray(fo + Math.max(0, offset - tailStart), fo + (end - tailStart)))
     }
     return Buffer.concat(parts)

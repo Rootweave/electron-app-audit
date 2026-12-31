@@ -39,16 +39,20 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
   const warnings: string[] = []
   const errors: string[] = []
   const rows = apps.map((app) => {
-    let electron
+    let electron: ElectronVersion | null = null
     let contents
     if (app.appImage === true) {
       // Read inside the image (squashfs), closed again right after.
-      let opened = null
+      let opened: ReturnType<typeof openAppImage> = null
       try { opened = openAppImage(app.root) } catch (e) { warnings.push(`${app.root}: ${e instanceof Error ? e.message : String(e)}`) }
       try {
         electron = opened?.app.electron ?? null
         contents = opened?.app.asar !== undefined ? appContents('', warnings, detection !== null, opened.app.asar) : { manifest: {}, shipped: [], files: new Map<string, string>() }
         if (opened !== null && opened.app.name !== app.name) app = { ...app, name: opened.app.name }
+      } catch (e) {
+        // A damaged image: a warning for this app; the others are audited.
+        warnings.push(`${app.root}: ${e instanceof Error ? e.message : String(e)}`)
+        contents ??= { manifest: {}, shipped: [], files: new Map<string, string>() }
       } finally { opened?.close() }
     } else {
       electron = electronVersion(app.root)

@@ -43,6 +43,10 @@ export function openAppImage (file: string): { app: AppImageApp, close: () => vo
   const offset = appImageOffset(file)
   if (offset === null) return null
   const fs = new SquashFS(file, offset)
+  try { return openedAppImage(file, fs) } catch (e) { fs.close(); throw e }
+}
+
+function openedAppImage (file: string, fs: SquashFS): { app: AppImageApp, close: () => void } {
   const entries = fs.list()
   const root = entries.filter((e) => e.type === 'file' && !e.path.includes('/'))
   const desktop = root.find((e) => e.path.endsWith('.desktop'))

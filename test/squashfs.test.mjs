@@ -40,3 +40,19 @@ test('squashfs: corrupted images fail cleanly (an error or a result, quickly)', 
   }
   assert.ok(Date.now() - t0 < 20000)
 })
+
+test('a damaged AppImage is a warning; the other apps are audited', async () => {
+  const { auditApps } = await import('../dist/index.js')
+  const d = mkdtempSync(join(tmpdir(), 'eaa-bad-'))
+  // ELF64 header whose section table ends at 64, then a squashfs superblock pointing past the end of the file.
+  const elf = Buffer.alloc(64); elf.write('\x7fELF', 0, 'latin1'); elf[4] = 2; elf.writeBigUInt64LE(64n, 0x28); elf.writeUInt16LE(0, 0x3a); elf.writeUInt16LE(0, 0x3c)
+  const sb = Buffer.alloc(96); sb.write('hsqs', 0, 'latin1'); sb.writeUInt32LE(4096, 12); sb.writeUInt16LE(6, 20); sb.writeUInt16LE(4, 28); sb.writeBigUInt64LE(999999n, 64); sb.writeBigUInt64LE(999999n, 72)
+  writeFileSync(join(d, 'Bad.AppImage'), Buffer.concat([elf, sb]))
+  const ok = join(d, 'Good'); const { mkdirSync } = await import('node:fs'); mkdirSync(join(ok, 'resources'), { recursive: true }); writeFileSync(join(ok, 'version'), '37.2.0')
+  const { writeAsar } = await import('./helpers.mjs'); writeAsar(join(ok, 'resources', 'app.asar'), { 'package.json': '{"name":"good","version":"1.0.0"}' })
+  const fetch = async (url, init) => ({ status: 200, text: async () => JSON.stringify({ results: JSON.parse(init.body).queries.map(() => ({})) }) })
+  const r = await auditApps([{ root: join(d, 'Bad.AppImage'), resources: '', name: 'Bad', platform: 'linux', appImage: true }, { root: ok, resources: join(ok, 'resources'), name: 'Good', platform: 'linux' }], { fetch, detection: null, updates: false })
+  assert.equal(r.apps.length, 2)
+  assert.equal(r.apps[1].electron.electron, '37.2.0')
+  assert.ok(r.warnings.some((w) => w.includes('Bad.AppImage')))
+})
