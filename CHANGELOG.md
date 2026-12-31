@@ -16,3 +16,4 @@
 - Backported CVEs (also named as Chromium bug ids, mapped through Chrome's release posts) are not counted as missing;
   update feeds: plain version tags only, GitHub names checked, feed files capped at 256 KB, the app's platform; SemVer
   pre-release comparison.
+- Binary property lists (macOS Info.plist in bplist00 form).

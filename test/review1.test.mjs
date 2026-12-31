@@ -95,3 +95,15 @@ test('review 2: backported CVEs (also as Chromium bug ids) are not missing; semv
   mkdirSync(join(w, 'App', 'resources'), { recursive: true }); writeFileSync(join(w, 'App', 'resources', 'app.asar'), 'x'); writeFileSync(join(w, 'App', 'App.exe'), 'x')
   assert.equal(findApps([[w, 2]])[0].platform, 'win32')
 })
+
+test('binary plists: top-level string values (ASCII and UTF-16); malformed input yields nothing, never a crash', async () => {
+  const { plistValue } = await import('../dist/index.js')
+  const b = Buffer.from('YnBsaXN0MDDVAQIDBAUGBwgJClxDRkJ1bmRsZU5hbWVfEBpDRkJ1bmRsZVNob3J0VmVyc2lvblN0cmluZ18QD0NGQnVuZGxlVmVyc2lvbl8QFkxTTWluaW11bVN5c3RlbVZlcnNpb25TTnVtaADJAGQAaQB0ACAAQQBwAHBVMi4wLjFWMzAuNS4xVDExLjAQBQgTID1PaGx9g4qPAAAAAAAAAQEAAAAAAAAACwAAAAAAAAAAAAAAAAAAAJE=', 'base64')
+  assert.deepEqual([plistValue(b, 'CFBundleVersion'), plistValue(b, 'CFBundleName'), plistValue(b, 'CFBundleShortVersionString'), plistValue(b, 'Num')], ['30.5.1', 'Édit App', '2.0.1', undefined])
+  for (let k = 0; k < 300; k++) {
+    const r = Buffer.from(b)
+    for (let j = 0; j < 4; j++) r[8 + Math.floor(Math.random() * (r.length - 8))] = Math.floor(Math.random() * 256)
+    plistValue(r, 'CFBundleVersion')
+    plistValue(r.subarray(0, Math.floor(Math.random() * r.length)), 'CFBundleVersion')
+  }
+})

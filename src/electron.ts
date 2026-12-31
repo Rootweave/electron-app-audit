@@ -3,6 +3,7 @@
 // strings of Electron's default user agent in the app's executable (they stay when an app renames its executable).
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { readRegular } from './safe.js'
+import { bplistStrings } from './bplist.js'
 import { join } from 'node:path'
 
 export interface ElectronVersion {
@@ -16,8 +17,10 @@ export interface ElectronVersion {
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
-/** A plist's string value for `key` (XML plists only; binary plists are not read). */
-export function plistValue (xml: string, key: string): string | undefined {
+/** A plist's string value for `key` (XML, or binary "bplist00" with a top-level dictionary). */
+export function plistValue (plist: string | Buffer, key: string): string | undefined {
+  if (Buffer.isBuffer(plist) && plist.toString('latin1', 0, 8) === 'bplist00') { const v = bplistStrings(plist)?.[key]; return v !== undefined && v.length <= 200 ? v : undefined }
+  const xml = Buffer.isBuffer(plist) ? plist.toString('utf8') : plist
   const m = new RegExp(`<key>${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</key>\\s*<string>([^<]{1,200})</string>`).exec(xml)
   return m?.[1]
 }
@@ -76,8 +79,7 @@ export function electronVersion (root: string): ElectronVersion | null {
   ]) {
     const data = readRegular(plist, root, 1024 * 1024)
     if (data === null) continue
-    const xml = data.toString('utf8')
-    const v = plistValue(xml, 'CFBundleVersion')
+    const v = plistValue(data, 'CFBundleVersion')
     if (v !== undefined && SEMVER.test(v)) return { electron: v, from: 'framework-plist', file: plist }
   }
   // The executable names Chromium too; prefer it when it also names Electron.

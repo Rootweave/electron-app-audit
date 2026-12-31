@@ -86,9 +86,8 @@ function describe (root: string, resources: string): App {
   let version: string | undefined
   const plist = readRegular(join(root, 'Contents', 'Info.plist'), root, 1024 * 1024)
   if (plist !== null) {
-    const xml = plist.toString('utf8')
-    name = plistValue(xml, 'CFBundleName') ?? name
-    version = plistValue(xml, 'CFBundleShortVersionString')
+    name = plistValue(plist, 'CFBundleName') ?? name
+    version = plistValue(plist, 'CFBundleShortVersionString')
   }
   let platform: App['platform'] = /\.app$/i.test(root) ? 'darwin' : 'linux'
   if (platform === 'linux') { try { if (readdirSync(root).some((e) => /\.exe$/i.test(e))) platform = 'win32' } catch {} }
