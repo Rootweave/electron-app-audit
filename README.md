@@ -93,8 +93,10 @@ downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`)
   their CVEs not named.
 - Chrome's CVE lists include fixes for browser features Electron apps do
   not contain (address bar, downloads UI, payments, extensions): the Chromium
-  counts are an upper bound of what affects a given app. Fixes flagged as
-  exploited in the wild are mostly in shared parts (V8, Skia, ANGLE, media).
+  counts are an upper bound of what affects a given app. Exploited ones are
+  mostly in parts Electron ships: of the 73 Chromium entries in CISA's KEV
+  catalog (2026-12-31), 41 are in V8, most others in Blink, Mojo, ANGLE,
+  WebRTC or codecs.
 - For unsupported lines, fixes released later in supported lines are likely,
   not certain, to affect the old line.
 - AppImages (compressed images) and apps installed elsewhere are not found
