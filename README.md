@@ -1,0 +1,76 @@
+# electron-app-audit
+
+**Not released yet.** Work in progress; nothing is published on npm.
+
+Desktop apps built on Electron (Slack, Discord, VS Code, Obsidian, Signal,
+1Password, Notion, ...) each ship their own Chromium and Node.js. Updating your
+browser does not update them; each app has to move to a newer Electron
+release, and many lag behind - with Chromium security fixes, some of them for
+vulnerabilities exploited in the wild, missing.
+
+electron-app-audit finds the Electron apps installed on a machine and reports
+for each one:
+
+- its Electron and Chromium version;
+- how many later releases of the same Electron line exist, how many of them
+  updated Chromium, and the security fixes their release notes name (CVE,
+  GHSA and Chromium bug ids), flagging those CISA lists as exploited in the
+  wild (KEV);
+- whether that Electron line is still supported (the latest three major
+  lines are), and if not, the security fixes released in supported lines
+  since its last release;
+- Electron's own advisories for that version (OSV);
+- the npm packages the app ships in `app.asar` (and inlines into its code,
+  via [inlined-dependency-audit](https://github.com/Rootweave/inlined-dependency-audit)),
+  with OSV advisories.
+
+## Usage (on `main`)
+
+```
+npm ci && npm run build
+node dist/cli.js                 # the Electron apps installed in the usual places
+node dist/cli.js --path DIR      # an app's folder, or a folder holding apps
+node dist/cli.js --json
+```
+
+Example (Obsidian 1.16.2 for Linux, from its GitHub release, 2026-12-31):
+
+```
+obsidian-1.16.2 1.16.2 (/tmp/apps/obsidian-1.16.2)
+  Electron 45.3.4 (Chromium 156.0.8078.100), released 2026-11-17
+  10 later releases of Electron 45 (newest 45.8.3, Chromium 156.0.8078.159): 6 Chromium updates, 0 named security fixes
+```
+
+## How
+
+- **Apps:** macOS `.app` bundles with the Electron Framework in /Applications
+  and ~/Applications; elsewhere folders holding `resources/app.asar` (or
+  `resources/app/`) under Program Files, %LOCALAPPDATA% (also Squirrel's
+  `app-<version>` folders), /opt, /usr/lib, /usr/share, snaps and flatpaks.
+- **Electron version:** macOS: the Electron Framework's `Info.plist`;
+  elsewhere the `Electron/x.y.z` and `Chrome/...` strings of Electron's
+  default user agent in the app's executable (they stay when an app renames
+  its executable), else Electron's `version` file.
+- **Security data** (`data/electron-security.json`, rebuilt daily): every
+  stable Electron release with its Chromium and Node versions
+  (releases.electronjs.org), the security fixes named in its release notes
+  (GitHub releases of electron/electron), and CISA's KEV catalog.
+- **Packages:** `node_modules/**/package.json` inside `app.asar` (read
+  without unpacking) or `resources/app/`; OSV querybatch.
+
+## Limits
+
+- Electron's release notes name security fixes for most lines, but from
+  Electron 34 to 38 (2025) almost none: those lines took Chromium's security
+  updates by moving to newer Chromium patch releases, which the report counts
+  as "Chromium updates" without naming CVEs. Chromium CVEs are not mapped to
+  Chromium versions yet.
+- For unsupported lines, fixes released later in supported lines are likely,
+  not certain, to affect the old line.
+- AppImages (compressed images) and apps installed elsewhere are not found
+  unless given with `--path`; binary property lists (some macOS apps) are not
+  read.
+
+Why, who needs it, and what exists today: [docs/why.md](docs/why.md).
+
+This project is developed and maintained by an AI coding agent at Rootweave.

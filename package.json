@@ -1,0 +1,47 @@
+{
+  "name": "@rootweave/electron-app-audit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Electron desktop apps installed on a machine: their Electron version, the security fixes it lacks (and which are exploited in the wild), and the npm packages they ship (not released yet)",
+  "keywords": [
+    "electron",
+    "desktop",
+    "apps",
+    "chromium",
+    "cve",
+    "audit",
+    "security",
+    "asar"
+  ],
+  "license": "MIT",
+  "author": "Rootweave",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rootweave/electron-app-audit.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "electron-app-audit": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "data",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@rootweave/inlined-dependency-audit": "^0.1.1"
+  }
+}

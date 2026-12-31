@@ -1,0 +1,65 @@
+// Per installed Electron app: its Electron version and what that version lacks (security.ts), Electron's own
+// advisories (OSV, npm package "electron"), and the npm packages the app ships in app.asar or inlines into its code,
+// with OSV advisories.
+import type { App } from './discover.js'
+import { electronVersion, type ElectronVersion } from './electron.js'
+import { osvAdvisories, timedFetch, type Fetcher } from './osv.js'
+import { appContents } from './packages.js'
+import { electronStatus, loadSecurityData, type ElectronStatus, type SecurityData } from './security.js'
+
+export interface PackageFinding { package: string, version: string, how: 'shipped' | 'inlined', path: string, advisories: string[] }
+export interface AppResult {
+  app: App
+  /** The app's version from its package.json when the platform does not say (Windows, Linux). */
+  appVersion?: string
+  electron: ElectronVersion | null
+  status: ElectronStatus | null
+  /** Advisories of Electron itself for this version (OSV: npm package "electron"). */
+  electronAdvisories: string[]
+  shipped: number
+  inlined?: number
+  findings: PackageFinding[]
+}
+export interface AuditResult { apps: AppResult[], dataBuilt: string, warnings: string[], incomplete: boolean }
+
+type Detect = { detectInlined: (manifest: object, files: Map<string, string>) => Array<{ name: string, version: string | null, evidence: Array<{ file: string }> }> }
+const loadDetection = async (): Promise<Detect | null> => { try { return (await import('@rootweave/inlined-dependency-audit' as string)) as Detect } catch { return null } }
+
+export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?: SecurityData, detection?: Detect | null } = {}): Promise<AuditResult> {
+  const fetcher = options.fetch ?? timedFetch
+  const data = options.data ?? loadSecurityData()
+  const detection = options.detection === undefined ? await loadDetection() : options.detection
+  const warnings: string[] = []
+  const errors: string[] = []
+  const rows = apps.map((app) => {
+    const electron = electronVersion(app.root)
+    if (electron === null) warnings.push(`${app.root}: Electron version not found`)
+    const contents = appContents(app.resources, warnings, detection !== null)
+    const inlined = detection === null ? [] : detection.detectInlined({ name: contents.manifest.name ?? app.name, version: contents.manifest.version ?? '0.0.0' }, contents.files).filter((i) => i.version !== null)
+    return { app, electron, contents, inlined }
+  })
+  const pairs = rows.flatMap((r) => [
+    ...(r.electron !== null ? [{ name: 'electron', version: r.electron.electron }] : []),
+    ...r.contents.shipped.map((p) => ({ name: p.name, version: p.version })),
+    ...r.inlined.map((i) => ({ name: i.name, version: i.version as string }))
+  ])
+  const adv = await osvAdvisories(pairs, fetcher, errors)
+  const ids = (name: string, version: string): string[] => adv.get(`${name}@${version}`) ?? []
+  const results: AppResult[] = rows.map(({ app, electron, contents, inlined }) => {
+    const findings: PackageFinding[] = [
+      ...contents.shipped.flatMap((p) => { const a = ids(p.name, p.version); return a.length > 0 ? [{ package: p.name, version: p.version, how: 'shipped' as const, path: p.path, advisories: a }] : [] }),
+      ...inlined.flatMap((i) => { const a = ids(i.name, i.version as string); return a.length > 0 ? [{ package: i.name, version: i.version as string, how: 'inlined' as const, path: i.evidence[0]?.file ?? '', advisories: a }] : [] })
+    ]
+    return {
+      app,
+      ...(app.version === undefined && contents.manifest.version !== undefined ? { appVersion: contents.manifest.version } : {}),
+      electron,
+      status: electron !== null ? electronStatus(electron.electron, data) : null,
+      electronAdvisories: electron !== null ? ids('electron', electron.electron) : [],
+      shipped: contents.shipped.length,
+      ...(detection !== null ? { inlined: inlined.length } : {}),
+      findings
+    }
+  })
+  return { apps: results, dataBuilt: data.built, warnings: [...warnings, ...errors], incomplete: errors.length > 0 }
+}

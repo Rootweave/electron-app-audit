@@ -1,0 +1,43 @@
+name: data
+
+# Builds data/electron-security.json (Electron releases, the security fixes their release notes name, CISA KEV) and
+# commits it when it changed. Releases are tagged by hand; release.yml packs the committed data.
+on:
+  schedule:
+    - cron: "20 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Build the data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/build-data.mjs
+      - run: npm test
+      - name: Commit the data if it changed
+        run: |
+          git add data/electron-security.json
+          if git diff --cached --quiet -- data/electron-security.json; then echo "data unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Data: $(date -u +%F)"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 10
+          done
+          exit 1

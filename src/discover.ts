@@ -1,0 +1,80 @@
+// Installed Electron apps: folders holding Electron's resources (resources/app.asar or resources/app/, macOS
+// Contents/Resources/...), under each platform's application folders, a few levels deep (Squirrel installs on Windows
+// keep app-<version>/ folders; snaps and flatpaks nest the app under their own folders).
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { plistValue } from './electron.js'
+
+export interface App {
+  /** The app's folder (macOS: the .app folder). */
+  root: string
+  /** Its resources folder (where app.asar or app/ is). */
+  resources: string
+  name: string
+  /** The app's own version (macOS Info.plist, or the package.json in app.asar / app/), if known. */
+  version?: string
+}
+
+/** The application folders to search on this platform (existing ones only), each with how deep to search it. */
+export function applicationFolders (platform: NodeJS.Platform = process.platform, env: Record<string, string | undefined> = process.env, home = homedir()): Array<[string, number]> {
+  const list: Array<[string, number]> = platform === 'darwin'
+    ? [['/Applications', 2], [join(home, 'Applications'), 2]]
+    : platform === 'win32'
+      // Squirrel installs: %LOCALAPPDATA%\App\app-1.2.3\resources
+      ? [[env.LOCALAPPDATA !== undefined ? join(env.LOCALAPPDATA, 'Programs') : '', 3], [env.LOCALAPPDATA ?? '', 3], [env.ProgramFiles ?? '', 3], [env['ProgramFiles(x86)'] ?? '', 3]]
+      // snap: /snap/<name>/<revision>/usr/share/<app>/resources; flatpak: <id>/<arch>/<branch>/<commit>/files/...
+      : [['/opt', 3], ['/usr/lib', 2], ['/usr/share', 2], ['/usr/local/lib', 2], ['/snap', 6], ['/var/lib/flatpak/app', 8], [join(home, '.local', 'share', 'flatpak', 'app'), 8], [join(home, '.local', 'lib'), 2], [join(home, 'Applications'), 2]]
+  const seen = new Set<string>()
+  return list.filter(([d]) => d !== '' && existsSync(d) && !seen.has(d) && seen.add(d) !== undefined)
+}
+
+const isDir = (p: string): boolean => { try { return lstatSync(p).isDirectory() } catch { return false } }
+
+/** The resources folder of an Electron app at `root`, if it is one. */
+export function resourcesOf (root: string): string | null {
+  for (const r of [join(root, 'Contents', 'Resources'), join(root, 'resources')]) {
+    if (existsSync(join(r, 'app.asar')) || (isDir(join(r, 'app')) && existsSync(join(r, 'app', 'package.json')))) {
+      // macOS: an Electron app has the Electron Framework; elsewhere the resources folder sits next to the executable.
+      if (r.endsWith(join('Contents', 'Resources')) && !existsSync(join(root, 'Contents', 'Frameworks', 'Electron Framework.framework'))) return null
+      return r
+    }
+  }
+  return null
+}
+
+/** The Electron apps under `folders` (each with how many folder levels below it are searched). */
+export function findApps (folders: Array<[string, number]>, warnings: string[] = []): App[] {
+  const out: App[] = []
+  const seen = new Set<string>()
+  let depth = 0
+  const visit = (dir: string, level: number): void => {
+    if (level > depth || seen.has(dir)) return
+    seen.add(dir)
+    const resources = resourcesOf(dir)
+    if (resources !== null) { out.push(describe(dir, resources)); return }
+    // Inside an .app that is not Electron, or a resources folder: nothing below.
+    if (/\.app$/i.test(dir) || basename(dir) === 'resources' || basename(dir) === 'node_modules') return
+    let entries: string[] = []
+    try { entries = readdirSync(dir) } catch (e) { if (level === 0) warnings.push(`${dir}: not readable (${e instanceof Error ? e.message : String(e)})`); return }
+    for (const e of entries.sort()) {
+      if (e.startsWith('.')) continue
+      const p = join(dir, e)
+      // No symbolic links (snap's current/ is one: the revision folder next to it is searched instead).
+      if (isDir(p)) visit(p, level + 1)
+    }
+  }
+  for (const [f, d] of folders) { depth = d; visit(f, 0) }
+  return out
+}
+
+function describe (root: string, resources: string): App {
+  let name = basename(root).replace(/\.app$/i, '')
+  let version: string | undefined
+  try {
+    const xml = readFileSync(join(root, 'Contents', 'Info.plist'), 'utf8')
+    name = plistValue(xml, 'CFBundleName') ?? name
+    version = plistValue(xml, 'CFBundleShortVersionString')
+  } catch {}
+  return { root, resources, name, ...(version !== undefined ? { version } : {}) }
+}

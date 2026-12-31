@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// electron-app-audit: the Electron apps installed on this machine (or in --path folders): Electron version, the
+// security fixes it lacks, and the npm packages they ship with OSV advisories (see HELP).
+import { existsSync, readFileSync } from 'node:fs'
+import { applicationFolders, auditApps, findApps, type AppResult } from './index.js'
+
+const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '?')
+const say = (s: string): void => { console.log(clean(s)) }
+const warn = (s: string): void => { console.error(clean(s)) }
+
+const HELP = `Usage: electron-app-audit [--path DIR]... [--json]
+
+Finds the Electron apps installed on this machine (macOS /Applications,
+Windows Program Files and %LOCALAPPDATA%, Linux /opt, /usr/lib, /usr/share,
+snaps, flatpaks), and reports for each: its Electron and Chromium version,
+the security fixes later releases of that Electron line carry (and which are
+exploited in the wild, CISA KEV), whether the line is still supported, and
+the npm packages the app ships with OSV advisories.
+
+Options:
+  --path DIR   look for Electron apps in DIR (the app's folder or a folder
+               holding apps) instead of the usual places; may be repeated
+  --json       JSON output
+  --version    print the version
+  --help       print this help
+
+Exit status: 0 nothing found, 1 an app lacks security fixes or ships packages
+with advisories, 2 incomplete or wrong usage.`
+
+const counts = (r: AppResult): boolean => r.status !== null && (r.status.releasesBehind > 0 || !r.status.supported) || r.electronAdvisories.length > 0 || r.findings.length > 0
+
+async function main (argv: string[]): Promise<number> {
+  const paths: string[] = []
+  let json = false
+  for (let k = 0; k < argv.length; k++) {
+    const a = argv[k] as string
+    if (a === '--help' || a === '-h') { console.log(HELP); return 0 }
+    if (a === '--version') { try { console.log(String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version)) } catch { console.log('unknown') } return 0 }
+    if (a === '--json') { json = true; continue }
+    if (a === '--path') { const v = argv[k + 1]; if (v === undefined || v.startsWith('--')) { warn('electron-app-audit: --path needs a folder'); return 2 } if (!existsSync(v)) { warn(`electron-app-audit: no folder ${v}`); return 2 } paths.push(v); k++; continue }
+    warn(`electron-app-audit: unknown argument ${a} (see --help)`)
+    return 2
+  }
+  const warnings: string[] = []
+  const apps = findApps(paths.length > 0 ? paths.map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
+  const result = await auditApps(apps)
+  for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
+  if (json) { console.log(JSON.stringify(result, null, 1)); return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0 }
+  for (const r of result.apps) {
+    const v = r.app.version ?? r.appVersion
+    say(`${r.app.name}${v !== undefined ? ` ${v}` : ''} (${r.app.root})`)
+    if (r.electron === null || r.status === null) { say('  Electron version: not found'); continue }
+    const s = r.status
+    say(`  Electron ${s.electron}${r.electron.chrome ?? s.chrome ? ` (Chromium ${r.electron.chrome ?? s.chrome ?? ''})` : ''}${s.released !== undefined ? `, released ${s.released}` : s.known ? '' : ' (not a known stable release)'}`)
+    if (s.releasesBehind > 0) say(`  ${s.releasesBehind} later release${s.releasesBehind === 1 ? '' : 's'} of Electron ${s.electron.split('.')[0]} (newest ${s.latestInLine ?? ''}${s.latestChrome !== undefined ? `, Chromium ${s.latestChrome}` : ''}): ${s.chromiumUpdates} Chromium update${s.chromiumUpdates === 1 ? '' : 's'}, ${s.missingFixes.length} named security fix${s.missingFixes.length === 1 ? '' : 'es'}${s.missingKev.length > 0 ? `, exploited in the wild: ${s.missingKev.join(', ')}` : ''}`)
+    if (s.endOfLife !== undefined) say(`  Electron ${s.electron.split('.')[0]} is no longer supported (last release ${s.endOfLife.lastRelease}); since then ${s.endOfLife.fixesSince.length} security fixes in supported lines${s.endOfLife.kevSince.length > 0 ? `, exploited in the wild: ${s.endOfLife.kevSince.join(', ')}` : ''}`)
+    if (r.electronAdvisories.length > 0) say(`  Electron advisories: ${r.electronAdvisories.join(', ')}`)
+    for (const f of r.findings) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${f.advisories.join(', ')}`)
+  }
+  say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} lack security fixes or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
+  return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0
+}
+
+main(process.argv.slice(2)).then((code) => { process.exitCode = code }, (e) => { warn(`electron-app-audit: ${e instanceof Error ? e.message : String(e)}`); process.exitCode = 2 })

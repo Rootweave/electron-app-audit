@@ -1,0 +1,81 @@
+// What an installed Electron version lacks, from data/electron-security.json (scripts/build-data.mjs): the later
+// releases of its major line (each may carry Chromium security updates), the security fixes their release notes name
+// (CVE, GHSA and Chromium bug ids; KEV = known exploited), and whether its major line still gets releases (Electron
+// supports the latest three stable major lines).
+import { readFileSync } from 'node:fs'
+
+export interface ReleaseRow { version: string, date: string, chrome?: string, node?: string, fixes?: string[] }
+export interface SecurityData { built: string, releases: ReleaseRow[], kev: string[] }
+
+export interface ElectronStatus {
+  electron: string
+  /** Known to the data (a stable release). */
+  known: boolean
+  chrome?: string
+  node?: string
+  released?: string
+  /** The newest release of the same major line, and how many releases came after the installed one. */
+  latestInLine?: string
+  releasesBehind: number
+  /** How many of those later releases moved to a newer Chromium (Chromium's security updates), and the Chromium version
+   * of the newest release of the line. */
+  chromiumUpdates: number
+  latestChrome?: string
+  /** Security fixes named in the release notes of those later releases. */
+  missingFixes: string[]
+  /** Of those, the ones CISA lists as exploited in the wild. */
+  missingKev: string[]
+  /** Whether the major line is among the latest three (Electron's supported versions). */
+  supported: boolean
+  /** For unsupported lines: the date of the line's last release, and the security fixes named in the supported lines'
+   * releases since then (not backported to this line; likely affecting it). */
+  endOfLife?: { lastRelease: string, fixesSince: string[], kevSince: string[] }
+  /** The newest stable release overall. */
+  latest: string
+}
+
+const STABLE = /^\d+\.\d+\.\d+$/
+const parts = (v: string): number[] => v.split('.').map(Number)
+export const compareVersions = (a: string, b: string): number => { const x = parts(a); const y = parts(b); for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
+const majorOf = (v: string): number => Number(v.split('.')[0])
+
+export function loadSecurityData (file: string | URL = new URL('../data/electron-security.json', import.meta.url)): SecurityData {
+  return JSON.parse(readFileSync(file, 'utf8')) as SecurityData
+}
+
+export function electronStatus (version: string, data: SecurityData): ElectronStatus {
+  const stable = data.releases.filter((r) => STABLE.test(r.version)).sort((a, b) => compareVersions(a.version, b.version))
+  const kev = new Set(data.kev)
+  const latest = (stable[stable.length - 1] as ReleaseRow).version
+  const majors = [...new Set(stable.map((r) => majorOf(r.version)))].sort((a, b) => b - a)
+  const supportedMajors = new Set(majors.slice(0, 3))
+  const base = version.replace(/-.*$/, '')
+  const me = stable.find((r) => r.version === base)
+  const major = majorOf(base)
+  const line = stable.filter((r) => majorOf(r.version) === major)
+  const later = line.filter((r) => compareVersions(r.version, base) > 0)
+  const missing = [...new Set(later.flatMap((r) => r.fixes ?? []))].sort()
+  const status: ElectronStatus = {
+    electron: version,
+    known: me !== undefined,
+    ...(me?.chrome !== undefined ? { chrome: me.chrome } : {}),
+    ...(me?.node !== undefined ? { node: me.node } : {}),
+    ...(me !== undefined ? { released: me.date } : {}),
+    ...(line.length > 0 ? { latestInLine: (line[line.length - 1] as ReleaseRow).version } : {}),
+    releasesBehind: later.length,
+    chromiumUpdates: later.filter((r, k) => r.chrome !== undefined && r.chrome !== (k === 0 ? me?.chrome : later[k - 1]?.chrome)).length,
+    ...(line.length > 0 && (line[line.length - 1] as ReleaseRow).chrome !== undefined ? { latestChrome: (line[line.length - 1] as ReleaseRow).chrome } : {}),
+    missingFixes: missing,
+    missingKev: missing.filter((id) => kev.has(id)),
+    supported: supportedMajors.has(major),
+    latest
+  }
+  if (!status.supported && line.length > 0) {
+    const last = line[line.length - 1] as ReleaseRow
+    // Fixes this line received itself (in any of its releases) are not counted again.
+    const lineFixes = new Set(line.flatMap((r) => r.fixes ?? []))
+    const since = [...new Set(stable.filter((r) => majorOf(r.version) > major && r.date > last.date).flatMap((r) => r.fixes ?? []))].filter((id) => !lineFixes.has(id)).sort()
+    status.endOfLife = { lastRelease: last.date, fixesSince: since, kevSince: since.filter((id) => kev.has(id)) }
+  }
+  return status
+}
