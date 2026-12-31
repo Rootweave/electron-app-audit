@@ -1,9 +1,10 @@
 // The npm packages an Electron app ships: node_modules/**/package.json in app.asar (and app.asar.unpacked), or in an
 // unpacked resources/app/ folder; and the app's own package.json (its name and version).
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
+import { readRegular } from './safe.js'
 import { join } from 'node:path'
 import { asarIndex, asarRead } from './asar.js'
-import { packageOf, shippedPackages, stripBom, type ShippedPackage } from './shipped.js'
+import { packageOf, packageRootOf, shippedPackages, stripBom, type ShippedPackage } from './shipped.js'
 
 export interface AppContents {
   /** The app's own package.json fields, if readable. */
@@ -33,11 +34,12 @@ export function appContents (resources: string, warnings: string[] = [], withFil
     const shipped: ShippedPackage[] = []
     let total = 0
     for (const f of index.files) {
-      const m = ROOT.exec(f.path)
-      if (m !== null) {
+      // Package roots as for unpacked folders (shipped.ts: test/, fixtures/, examples/ are skipped).
+      const root = f.path.endsWith('/package.json') && ROOT.test(f.path) ? packageRootOf(f.path) : null
+      if (root !== null) {
         const data = asarRead(asar, index, f, 4 * 1024 * 1024)
         if (data === null) { warnings.push(`${asar}: ${f.path} not readable`); continue }
-        const pkg = packageOf(data.toString('utf8'), f.path.slice(0, -'/package.json'.length), warnings)
+        const pkg = packageOf(data.toString('utf8'), root, warnings)
         if (pkg !== null) shipped.push(pkg)
         continue
       }
@@ -54,6 +56,7 @@ export function appContents (resources: string, warnings: string[] = [], withFil
   }
   // Unpacked: resources/app/
   const app = join(resources, 'app')
-  try { parseManifest(readFileSync(join(app, 'package.json'), 'utf8')) } catch {}
+  const pj = readRegular(join(app, 'package.json'), app, 4 * 1024 * 1024)
+  if (pj !== null) parseManifest(pj.toString('utf8'))
   return { manifest, shipped: shippedPackages(app, warnings), files }
 }

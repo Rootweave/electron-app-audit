@@ -1,7 +1,8 @@
 // Installed Electron apps: folders holding Electron's resources (resources/app.asar or resources/app/, macOS
 // Contents/Resources/...), under each platform's application folders, a few levels deep (Squirrel installs on Windows
 // keep app-<version>/ folders; snaps and flatpaks nest the app under their own folders).
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readlinkSync } from 'node:fs'
+import { readRegular } from './safe.js'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { plistValue } from './electron.js'
@@ -58,8 +59,12 @@ export function findApps (folders: Array<[string, number]>, warnings: string[] =
     if (/\.app$/i.test(dir) || basename(dir) === 'resources' || basename(dir) === 'node_modules') return
     let entries: string[] = []
     try { entries = readdirSync(dir) } catch (e) { if (level === 0) warnings.push(`${dir}: not readable (${e instanceof Error ? e.message : String(e)})`); return }
+    // snap keeps earlier revisions next to the one "current" points to: only that one is installed.
+    let only: string | null = null
+    if (entries.includes('current')) { try { if (lstatSync(join(dir, 'current')).isSymbolicLink()) only = basename(readlinkSync(join(dir, 'current'))) } catch {} }
     for (const e of entries.sort()) {
       if (e.startsWith('.')) continue
+      if (only !== null && e !== only) continue
       const p = join(dir, e)
       // No symbolic links (snap's current/ is one: the revision folder next to it is searched instead).
       if (isDir(p)) visit(p, level + 1)
@@ -77,10 +82,11 @@ export function findApps (folders: Array<[string, number]>, warnings: string[] =
 function describe (root: string, resources: string): App {
   let name = basename(root).replace(/\.app$/i, '')
   let version: string | undefined
-  try {
-    const xml = readFileSync(join(root, 'Contents', 'Info.plist'), 'utf8')
+  const plist = readRegular(join(root, 'Contents', 'Info.plist'), root, 1024 * 1024)
+  if (plist !== null) {
+    const xml = plist.toString('utf8')
     name = plistValue(xml, 'CFBundleName') ?? name
     version = plistValue(xml, 'CFBundleShortVersionString')
-  } catch {}
+  }
   return { root, resources, name, ...(version !== undefined ? { version } : {}) }
 }

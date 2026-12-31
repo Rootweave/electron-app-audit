@@ -33,6 +33,8 @@ export interface ElectronStatus {
   chromiumMissingExploited: string[]
   /** Whether the major line is among the latest three (Electron's supported versions). */
   supported: boolean
+  /** The version's major line is newer than the data (released after it was built): nothing is known about it. */
+  newerThanData?: true
   /** For unsupported lines: the date of the line's last release, and the security fixes named in the supported lines'
    * releases since then (not backported to this line; likely affecting it). */
   endOfLife?: { lastRelease: string, fixesSince: string[], kevSince: string[], chromiumFixesSince: number, chromiumExploitedSince: string[] }
@@ -57,12 +59,16 @@ export function electronStatus (version: string, data: SecurityData, installedCh
   const kev = new Set(data.kev)
   const latest = (stable[stable.length - 1] as ReleaseRow).version
   const majors = [...new Set(stable.map((r) => majorOf(r.version)))].sort((a, b) => b - a)
-  const supportedMajors = new Set(majors.slice(0, 3))
   const base = version.split('-')[0] ?? version
-  const me = stable.find((r) => r.version === base)
+  // A pre-release (x.y.z-beta.n) comes before x.y.z: x.y.z itself counts among the later releases.
+  const preRelease = base !== version
+  const me = preRelease ? undefined : stable.find((r) => r.version === base)
   const major = majorOf(base)
+  // Supported: the latest three major lines; a line newer than the data (released after it was built) is too.
+  const newerThanData = major > (majors[0] ?? 0)
+  const supported = newerThanData || major >= (majors[2] ?? majors[majors.length - 1] ?? 0)
   const line = stable.filter((r) => majorOf(r.version) === major)
-  const later = line.filter((r) => compareVersions(r.version, base) > 0)
+  const later = line.filter((r) => (preRelease ? compareVersions(r.version, base) >= 0 : compareVersions(r.version, base) > 0))
   const missing = [...new Set(later.flatMap((r) => r.fixes ?? []))].sort()
   const updates = data.chrome ?? []
   const exploited = new Set([...kev, ...updates.flatMap((u) => u.wild ?? [])])
@@ -85,7 +91,8 @@ export function electronStatus (version: string, data: SecurityData, installedCh
     missingKev: missing.filter((id) => kev.has(id)),
     chromiumMissing,
     chromiumMissingExploited: chromiumMissing.filter((id) => exploited.has(id)),
-    supported: supportedMajors.has(major),
+    supported,
+    ...(newerThanData ? { newerThanData: true } : {}),
     latest
   }
   if (!status.supported && line.length > 0) {

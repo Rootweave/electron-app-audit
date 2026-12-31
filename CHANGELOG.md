@@ -9,3 +9,6 @@
   released since the end of an unsupported line; Electron's own advisories (OSV).
 - npm packages in app.asar (read without unpacking) or resources/app/, and inlined ones, with OSV advisories.
 - CycloneDX 1.6 output; Squirrel installs (Windows): the newest app-<version> folder only.
+- Safe reads of app files (no symbolic links, devices or FIFOs); snaps: only the current revision; pre-releases and
+  lines newer than the data; release notes: backported CVEs in any section; Chrome posts: every CVE in an "in the wild"
+  sentence.

@@ -1,7 +1,8 @@
 // The Electron (and Chromium) version of an installed app: macOS: the Electron Framework's Info.plist; elsewhere: the
 // "version" file Electron's distribution carries (when the app kept it), else the "Electron/x.y.z" and "Chrome/..."
 // strings of Electron's default user agent in the app's executable (they stay when an app renames its executable).
-import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs'
+import { readRegular } from './safe.js'
 import { join } from 'node:path'
 
 export interface ElectronVersion {
@@ -73,8 +74,9 @@ export function electronVersion (root: string): ElectronVersion | null {
     join(root, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Versions', 'A', 'Resources', 'Info.plist'),
     join(root, 'Contents', 'Frameworks', 'Electron Framework.framework', 'Resources', 'Info.plist')
   ]) {
-    let xml: string
-    try { xml = readFileSync(plist, 'utf8') } catch { continue }
+    const data = readRegular(plist, root, 1024 * 1024)
+    if (data === null) continue
+    const xml = data.toString('utf8')
     const v = plistValue(xml, 'CFBundleVersion')
     if (v !== undefined && SEMVER.test(v)) return { electron: v, from: 'framework-plist', file: plist }
   }
@@ -83,9 +85,8 @@ export function electronVersion (root: string): ElectronVersion | null {
     const s = scanExecutable(exe)
     if (s.electron !== undefined) return { electron: s.electron, ...(s.chrome !== undefined ? { chrome: s.chrome } : {}), from: 'executable', file: exe }
   }
-  try {
-    const v = readFileSync(join(root, 'version'), 'utf8').trim().replace(/^v/, '')
-    if (SEMVER.test(v)) return { electron: v, from: 'version-file', file: join(root, 'version') }
-  } catch {}
+  const vf = readRegular(join(root, 'version'), root, 1024)
+  const v = vf === null ? '' : vf.toString('utf8').trim().replace(/^v/, '')
+  if (SEMVER.test(v)) return { electron: v, from: 'version-file', file: join(root, 'version') }
   return null
 }

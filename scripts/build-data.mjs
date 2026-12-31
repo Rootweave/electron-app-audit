@@ -6,6 +6,7 @@
 // Usage: node scripts/build-data.mjs [OUT]
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { fixesIn, wildIn } from './parse-notes.mjs'
 
 const out = process.argv[2] ?? new URL('../data/electron-security.json', import.meta.url).pathname
 let token = process.env.GITHUB_TOKEN ?? ''
@@ -29,18 +30,6 @@ for (let page = 1; page < 100; page++) {
   if (!Array.isArray(batch) || batch.length === 0) break
   for (const r of batch) { const v = String(r.tag_name ?? '').replace(/^v/, ''); if (STABLE.test(v)) notes.set(v, String(r.body ?? '')) }
 }
-// Security fixes: CVE and GHSA ids on lines that say "Security" (or in a "Security" section).
-const fixesIn = (body) => {
-  const ids = new Set()
-  let inSecurity = false
-  for (const line of body.split(/\r?\n/)) {
-    if (/^#{1,4}\s/.test(line)) inSecurity = /security/i.test(line)
-    if (inSecurity || /security/i.test(line)) for (const m of line.matchAll(/\b(CVE-\d{4}-\d{4,7}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\b/g)) ids.add(m[1])
-    // Newer notes name Chromium bug ids of backported fixes ("Backported fix for chromium:466192044").
-    if (/backport/i.test(line)) for (const m of line.matchAll(/\bchromium:(\d{6,10})\b/g)) ids.add(`chromium:${m[1]}`)
-  }
-  return [...ids].sort()
-}
 // CISA's own mirror of the KEV feed (the cisa.gov URL refuses some clients).
 const kevFeed = await (await fetch('https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json')).json()
 const kevAll = new Set((kevFeed.vulnerabilities ?? []).map((v) => v.cveID))
@@ -61,7 +50,9 @@ for (let start = 1; start < 5000;) {
     if (version === undefined) continue
     const cves = [...new Set([...text.matchAll(/\bCVE-\d{4}-\d{4,7}\b/g)].map((m) => m[0]))].sort()
     if (cves.length === 0) continue
-    const wild = [...new Set([...text.matchAll(/exploit (?:for|of) (CVE-\d{4}-\d{4,7}) exists in the wild/gi)].map((m) => m[1]))].sort()
+    // Every CVE id in a sentence that says "in the wild" ("an exploit for X exists", "exploits for X and Y exist",
+    // "knowledge of X exists in the wild").
+    const wild = wildIn(text)
     chrome.push({ version, date: String(e.published?.$t ?? '').slice(0, 10), cves, ...(wild.length > 0 ? { wild } : {}) })
   }
 }

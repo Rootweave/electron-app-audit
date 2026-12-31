@@ -1,7 +1,8 @@
 // ASAR archives (Electron's app.asar): a header (Chromium pickle: [4: 4][4: header pickle size][4: payload size]
 // [4: JSON length][JSON]) followed by the files' contents; each file's offset is relative to the end of the header.
 // Files marked "unpacked" live next to the archive in app.asar.unpacked/. Read without unpacking anything.
-import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { readRegular } from './safe.js'
 import { join } from 'node:path'
 
 export interface AsarFile { path: string, size: number, offset: number, unpacked: boolean }
@@ -53,7 +54,7 @@ export function asarIndex (archive: string): { files: AsarFile[], base: number }
 export function asarRead (archive: string, index: { base: number }, file: AsarFile, max = 64 * 1024 * 1024): Buffer | null {
   if (file.size > max) return null
   if (file.unpacked) {
-    try { const b = readFileSync(join(`${archive}.unpacked`, ...file.path.split('/'))); return b.length > max ? null : b } catch { return null }
+    return readRegular(join(`${archive}.unpacked`, ...file.path.split('/')), `${archive}.unpacked`, max)
   }
   const fd = openSync(archive, 'r')
   try {

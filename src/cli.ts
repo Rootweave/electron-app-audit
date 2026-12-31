@@ -29,7 +29,9 @@ Options:
 Exit status: 0 nothing found, 1 an app lacks security fixes or ships packages
 with advisories, 2 incomplete or wrong usage.`
 
-const counts = (r: AppResult): boolean => r.status !== null && (r.status.releasesBehind > 0 || !r.status.supported) || r.electronAdvisories.length > 0 || r.findings.length > 0
+// What counts (exit status, summary): an unsupported line, later releases of the line that carry Chromium updates or
+// named security fixes, Electron advisories, packages with advisories.
+export const counts = (r: AppResult): boolean => (r.status !== null && (!r.status.supported || (r.status.releasesBehind > 0 && (r.status.chromiumUpdates > 0 || r.status.missingFixes.length > 0 || r.status.chromiumMissing.length > 0)))) || r.electronAdvisories.length > 0 || r.findings.length > 0
 
 async function main (argv: string[]): Promise<number> {
   const paths: string[] = []
@@ -61,6 +63,7 @@ async function main (argv: string[]): Promise<number> {
     say(`${r.appName ?? r.app.name}${v !== undefined ? ` ${v}` : ''} (${r.app.root})`)
     if (r.electron === null || r.status === null) { say('  Electron version: not found'); continue }
     const s = r.status
+    if (s.newerThanData === true) say(`  Electron ${s.electron}: newer than the security data (built ${result.dataBuilt.slice(0, 10)}); update electron-app-audit`)
     say(`  Electron ${s.electron}${r.electron.chrome ?? s.chrome ? ` (Chromium ${r.electron.chrome ?? s.chrome ?? ''})` : ''}${s.released !== undefined ? `, released ${s.released}` : s.known ? '' : ' (not a known stable release)'}`)
     if (s.releasesBehind > 0) say(`  ${s.releasesBehind} later release${s.releasesBehind === 1 ? '' : 's'} of Electron ${s.electron.split('.')[0]} (newest ${s.latestInLine ?? ''}${s.latestChrome !== undefined ? `, Chromium ${s.latestChrome}` : ''}): ${s.chromiumUpdates} Chromium update${s.chromiumUpdates === 1 ? '' : 's'}, ${s.missingFixes.length} named security fix${s.missingFixes.length === 1 ? '' : 'es'}${s.missingKev.length > 0 ? `, exploited in the wild: ${s.missingKev.join(', ')}` : ''}`)
     if (s.chromiumMissing.length > 0) say(`  Chromium security fixes its Electron line has and it lacks: ${s.chromiumMissing.length}${s.chromiumMissingExploited.length > 0 ? `, exploited in the wild: ${s.chromiumMissingExploited.join(', ')}` : ''}`)
@@ -68,7 +71,7 @@ async function main (argv: string[]): Promise<number> {
     if (r.electronAdvisories.length > 0) say(`  Electron advisories: ${r.electronAdvisories.join(', ')}`)
     for (const f of r.findings) say(`  ${f.package}@${f.version} (${f.how === 'inlined' ? `inlined in ${f.path}` : f.path}): ${f.advisories.join(', ')}`)
   }
-  say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} lack security fixes or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
+  say(`${result.apps.length} Electron app${result.apps.length === 1 ? '' : 's'}; ${result.apps.filter(counts).length} run an unsupported Electron, lack security updates of their Electron line, or ship packages with advisories. Electron data built ${result.dataBuilt.slice(0, 10)}.`)
   return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0
 }
 
