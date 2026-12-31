@@ -41,6 +41,20 @@ obsidian-1.16.2 1.16.2 (/tmp/apps/obsidian-1.16.2)
   10 later releases of Electron 45 (newest 45.8.3, Chromium 156.0.8078.159): 6 Chromium updates, 0 named security fixes
 ```
 
+## Measured (2026-12-31)
+
+The current Linux builds of 18 popular Electron apps (`scripts/fetch-linux-apps.sh`: GitHub releases, vendors'
+downloads and apt repositories; `docs/measurements/linux-apps-2026-12-31.jsonl`):
+
+- 3 run an Electron line that is no longer supported: Hyper 3.4.1 (Electron 20.3.6, line ended 2023-02-08; since then
+  32 Chromium fixes for vulnerabilities exploited in the wild, 50 Electron advisories), Logseq 0.10.15 (Electron
+  38.4.0) and Postman 12.42.3 (Electron 38.8.6) - both lines ended 2026-03-10 (7 exploited Chromium fixes since).
+- Insomnia 13.5.0 (Electron 43.2.0) and Mattermost 6.4.3 (Electron 45.2.1) lack 16 and 21 Chromium security fixes
+  that later releases of their own Electron lines carry; Ferdium 7.2.3 is 36 releases behind its line (Electron
+  43.3.0, 12 Electron advisories).
+- Only Signal (45.8.2) and MongoDB Compass (45.8.2) were at most one release behind.
+- 12 ship npm packages with OSV advisories in `app.asar` (Ferdium 65, Signal 1, Beekeeper Studio 54, ...).
+
 ## How
 
 - **Apps:** macOS `.app` bundles with the Electron Framework in /Applications

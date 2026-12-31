@@ -57,7 +57,7 @@ function executables (dir: string): string[] {
     const p = join(dir, e)
     try {
       const st = lstatSync(p)
-      if (st.isFile() && st.size > 50 * 1024 * 1024 && !/\.(pak|dat|bin|so|dll|asar|dylib|node)$/i.test(e)) out.push([p, st.size])
+      if (st.isFile() && st.size > 50 * 1024 * 1024 && !/\.(pak|dat|so|dll|asar|dylib|node|html|txt)$/i.test(e)) out.push([p, st.size])
     } catch {}
   }
   return out.sort((a, b) => b[1] - a[1]).map(([p]) => p)

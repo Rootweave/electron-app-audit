@@ -48,7 +48,7 @@ async function main (argv: string[]): Promise<number> {
   if (json) { console.log(JSON.stringify(result, null, 1)); return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0 }
   for (const r of result.apps) {
     const v = r.app.version ?? r.appVersion
-    say(`${r.app.name}${v !== undefined ? ` ${v}` : ''} (${r.app.root})`)
+    say(`${r.appName ?? r.app.name}${v !== undefined ? ` ${v}` : ''} (${r.app.root})`)
     if (r.electron === null || r.status === null) { say('  Electron version: not found'); continue }
     const s = r.status
     say(`  Electron ${s.electron}${r.electron.chrome ?? s.chrome ? ` (Chromium ${r.electron.chrome ?? s.chrome ?? ''})` : ''}${s.released !== undefined ? `, released ${s.released}` : s.known ? '' : ' (not a known stable release)'}`)

@@ -12,6 +12,8 @@ export interface AppResult {
   app: App
   /** The app's version from its package.json when the platform does not say (Windows, Linux). */
   appVersion?: string
+  /** The app's name from its package.json (productName, else name), when the platform does not say. */
+  appName?: string
   electron: ElectronVersion | null
   status: ElectronStatus | null
   /** Advisories of Electron itself for this version (OSV: npm package "electron"). */
@@ -53,6 +55,7 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
     return {
       app,
       ...(app.version === undefined && contents.manifest.version !== undefined ? { appVersion: contents.manifest.version } : {}),
+      ...(!app.root.endsWith('.app') && (contents.manifest.productName ?? contents.manifest.name) !== undefined ? { appName: contents.manifest.productName ?? contents.manifest.name } : {}),
       electron,
       status: electron !== null ? electronStatus(electron.electron, data, electron.chrome) : null,
       electronAdvisories: electron !== null ? ids('electron', electron.electron) : [],

@@ -7,7 +7,7 @@ import { packageOf, shippedPackages, stripBom, type ShippedPackage } from './shi
 
 export interface AppContents {
   /** The app's own package.json fields, if readable. */
-  manifest: { name?: string, version?: string, repository?: unknown }
+  manifest: { name?: string, productName?: string, version?: string, repository?: unknown }
   shipped: ShippedPackage[]
   /** The app's own code files (outside node_modules: .js, .cjs, .mjs, .map, package.json), for inlined detection. */
   files: Map<string, string>
@@ -24,7 +24,7 @@ export function appContents (resources: string, warnings: string[] = [], withFil
   const parseManifest = (text: string): void => {
     try {
       const m = JSON.parse(stripBom(text)) as Record<string, unknown>
-      if (typeof m === 'object' && m !== null) manifest = { ...(typeof m.name === 'string' ? { name: m.name } : {}), ...(typeof m.version === 'string' ? { version: m.version } : {}), ...(m.repository !== undefined ? { repository: m.repository } : {}) }
+      if (typeof m === 'object' && m !== null) manifest = { ...(typeof m.name === 'string' ? { name: m.name } : {}), ...(typeof m.productName === 'string' ? { productName: m.productName } : {}), ...(typeof m.version === 'string' ? { version: m.version } : {}), ...(m.repository !== undefined ? { repository: m.repository } : {}) }
     } catch {}
   }
   if (existsSync(asar) && statSync(asar).isFile()) {
