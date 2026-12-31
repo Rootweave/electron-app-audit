@@ -18,3 +18,10 @@ export const fixesIn = (body) => {
 // Every CVE id in a sentence that says "in the wild" ("an exploit for X exists", "exploits for X and Y exist",
 // "knowledge of X exists in the wild").
 export const wildIn = (text) => [...new Set(text.split(/(?<=[.!?])\s+/).filter((sentence) => /in the wild/i.test(sentence)).flatMap((sentence) => [...sentence.matchAll(/\bCVE-\d{4}-\d{4,7}\b/g)].map((m) => m[0])))].sort()
+
+// Chromium bug id -> CVE in a Chrome release post ("[$5000][ 589815779 ] Critical CVE-2026-155242: ...").
+export const bugsIn = (text) => {
+  const out = {}
+  for (const m of text.matchAll(/\[\s*(\d{6,10})\s*\]\s{0,20}(?:Critical|High|Medium|Low|TBD)?\s{0,20}(CVE-\d{4}-\d{4,7})/g)) out[m[1]] = m[2]
+  return out
+}

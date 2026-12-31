@@ -13,3 +13,6 @@
   lines newer than the data; release notes: backported CVEs in any section; Chrome posts: every CVE in an "in the wild"
   sentence.
 - Newer app versions from the apps' own update feeds (app-update.yml: github, generic); `--no-update-check`.
+- Backported CVEs (also named as Chromium bug ids, mapped through Chrome's release posts) are not counted as missing;
+  update feeds: plain version tags only, GitHub names checked, feed files capped at 256 KB, the app's platform; SemVer
+  pre-release comparison.

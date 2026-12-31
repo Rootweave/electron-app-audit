@@ -65,3 +65,33 @@ test('update feeds: github latest release and generic latest-*.yml; other provid
   writeFileSync(join(d, 'app-update.yml'), 'provider: keygen\naccount: x\n')
   assert.equal(await latestAppVersion(d, fetcher, [], 'linux', ''), null)
 })
+
+test('review 2: backported CVEs (also as Chromium bug ids) are not missing; semver pre-releases; feed tags and names; platform', async () => {
+  const { compareVersions, latestAppVersion } = await import('../dist/index.js')
+  const data = {
+    built: 'x', kev: ['CVE-2025-5419'],
+    chrome: [{ version: '136.0.7103.100', date: '2025-06-01', cves: ['CVE-2025-5419', 'CVE-2025-7'], bugs: { 420636529: 'CVE-2025-7' } }],
+    releases: [{ version: '36.3.0', date: '2025-05-20', chrome: '136.0.7103.93' }, { version: '36.4.0', date: '2025-06-03', chrome: '136.0.7103.93', fixes: ['CVE-2025-5419', 'chromium:420636529'] }, { version: '36.5.0', date: '2025-06-10', chrome: '136.0.7103.115' }]
+  }
+  assert.deepEqual(electronStatus('36.4.0', data).chromiumMissing, [])
+  assert.deepEqual(electronStatus('36.3.0', data).chromiumMissing, ['CVE-2025-5419', 'CVE-2025-7'])
+  assert.ok(compareVersions('1.2.4', '1.2.3-beta.1') > 0)
+  assert.ok(compareVersions('1.2.3', '1.2.3-beta.2') > 0)
+  assert.ok(compareVersions('1.3.0-rc.1', '1.2.9') > 0)
+  assert.ok(Number.isNaN(compareVersions('2026.11', '1.0.0')))
+  const d = tmp()
+  const gh = (tag) => async (url) => (url.startsWith('https://api.github.com/repos/') ? { status: 200, text: async () => JSON.stringify({ tag_name: tag }) } : { status: 404, text: async () => '' })
+  writeFileSync(join(d, 'app-update.yml'), 'owner: bitwarden\nrepo: clients\nprovider: github\n')
+  assert.equal(await latestAppVersion(d, gh('cli-v2026.12.1'), [], 'linux', ''), null)
+  writeFileSync(join(d, 'app-update.yml'), 'owner: ..\nrepo: ..\nprovider: github\n')
+  const asked = []
+  assert.equal(await latestAppVersion(d, async (url) => { asked.push(url); return { status: 404, text: async () => '' } }, [], 'linux', 'tok'), null)
+  assert.deepEqual(asked, [])
+  writeFileSync(join(d, 'app-update.yml'), 'provider: generic\nurl: https://dl.example.com/a\n')
+  const files = []
+  await latestAppVersion(d, async (url) => { files.push(url); return { status: 404, text: async () => '' } }, [], 'darwin', '')
+  assert.deepEqual(files, ['https://dl.example.com/a/latest-mac.yml'])
+  const w = tmp()
+  mkdirSync(join(w, 'App', 'resources'), { recursive: true }); writeFileSync(join(w, 'App', 'resources', 'app.asar'), 'x'); writeFileSync(join(w, 'App', 'App.exe'), 'x')
+  assert.equal(findApps([[w, 2]])[0].platform, 'win32')
+})

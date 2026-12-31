@@ -72,9 +72,11 @@ export async function auditApps (apps: App[], options: { fetch?: Fetcher, data?:
   const notes: string[] = []
   if (options.updates !== false) {
     for (const r of results) {
-      const u = await latestAppVersion(r.app.resources, fetcher, notes)
+      const u = await latestAppVersion(r.app.resources, fetcher, notes, r.app.platform)
       const installed = r.app.version ?? r.appVersion
-      if (u !== null && installed !== undefined && /^\d+\.\d+\.\d+/.test(installed)) r.update = { ...u, newer: compareVersions(u.latest, installed) > 0 }
+      const order = u === null || installed === undefined ? NaN : compareVersions(u.latest, installed)
+      // Only versions that compare (odd version strings: no claim).
+      if (u !== null && !Number.isNaN(order)) r.update = { ...u, newer: order > 0 }
     }
   }
   return { apps: results, dataBuilt: data.built, warnings: [...warnings, ...errors], notes, incomplete: errors.length > 0 }

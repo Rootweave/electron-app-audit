@@ -6,7 +6,7 @@
 // Usage: node scripts/build-data.mjs [OUT]
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { fixesIn, wildIn } from './parse-notes.mjs'
+import { bugsIn, fixesIn, wildIn } from './parse-notes.mjs'
 
 const out = process.argv[2] ?? new URL('../data/electron-security.json', import.meta.url).pathname
 let token = process.env.GITHUB_TOKEN ?? ''
@@ -59,7 +59,8 @@ for (const label of ['Stable%20updates', 'Extended%20Stable%20updates']) for (le
     // Every CVE id in a sentence that says "in the wild" ("an exploit for X exists", "exploits for X and Y exist",
     // "knowledge of X exists in the wild").
     const wild = wildIn(text)
-    chrome.push({ version, date: String(e.published?.$t ?? '').slice(0, 10), cves, ...(wild.length > 0 ? { wild } : {}) })
+    const bugs = bugsIn(text)
+    chrome.push({ version, date: String(e.published?.$t ?? '').slice(0, 10), cves, ...(wild.length > 0 ? { wild } : {}), ...(Object.keys(bugs).length > 0 ? { bugs } : {}) })
   }
 }
 const rows = releases.map((r) => ({ version: r.version, date: r.date, chrome: r.chrome, node: r.node, ...(notes.has(r.version) ? { fixes: fixesIn(notes.get(r.version)) } : {}) }))

@@ -15,6 +15,8 @@ export interface App {
   name: string
   /** The app's own version (macOS Info.plist, or the package.json in app.asar / app/), if known. */
   version?: string
+  /** The platform the app is built for (a .app: darwin; .exe files next to resources/: win32; else linux). */
+  platform: 'darwin' | 'win32' | 'linux'
 }
 
 /** The application folders to search on this platform (existing ones only), each with how deep to search it. */
@@ -88,5 +90,7 @@ function describe (root: string, resources: string): App {
     name = plistValue(xml, 'CFBundleName') ?? name
     version = plistValue(xml, 'CFBundleShortVersionString')
   }
-  return { root, resources, name, ...(version !== undefined ? { version } : {}) }
+  let platform: App['platform'] = /\.app$/i.test(root) ? 'darwin' : 'linux'
+  if (platform === 'linux') { try { if (readdirSync(root).some((e) => /\.exe$/i.test(e))) platform = 'win32' } catch {} }
+  return { root, resources, name, ...(version !== undefined ? { version } : {}), platform }
 }

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 
 export interface ReleaseRow { version: string, date: string, chrome?: string, node?: string, fixes?: string[] }
-export interface ChromeUpdate { version: string, date: string, cves: string[], wild?: string[] }
+export interface ChromeUpdate { version: string, date: string, cves: string[], wild?: string[], /** Chromium bug id -> CVE. */ bugs?: Record<string, string> }
 export interface SecurityData { built: string, releases: ReleaseRow[], chrome?: ChromeUpdate[], kev: string[] }
 
 export interface ElectronStatus {
@@ -43,8 +43,25 @@ export interface ElectronStatus {
 }
 
 const STABLE = /^\d+\.\d+\.\d+$/
-const parts = (v: string): number[] => v.split('.').map(Number)
-export const compareVersions = (a: string, b: string): number => { const x = parts(a); const y = parts(b); for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
+/** SemVer precedence of x.y.z[-pre] (build metadata ignored); NaN if either is not such a version. */
+export const compareVersions = (a: string, b: string): number => {
+  const re = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/
+  const x = re.exec(a); const y = re.exec(b)
+  if (x === null || y === null) return NaN
+  for (let i = 1; i <= 3; i++) { const d = Number(x[i]) - Number(y[i]); if (d !== 0) return d }
+  const px = x[4]; const py = y[4]
+  if (px === undefined || py === undefined) return px === py ? 0 : px === undefined ? 1 : -1
+  const ix = px.split('.'); const iy = py.split('.')
+  for (let i = 0; i < Math.max(ix.length, iy.length); i++) {
+    const u = ix[i]; const v = iy[i]
+    if (u === undefined || v === undefined) return u === undefined ? -1 : 1
+    const nu = /^\d+$/.test(u); const nv = /^\d+$/.test(v)
+    if (nu && nv) { const d = Number(u) - Number(v); if (d !== 0) return d; continue }
+    if (nu !== nv) return nu ? -1 : 1
+    if (u !== v) return u < v ? -1 : 1
+  }
+  return 0
+}
 const majorOf = (v: string): number => Number(v.split('.')[0])
 /** Chromium versions: a.b.c.d compared numerically. */
 export const compareChrome = (a: string, b: string): number => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 4; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
@@ -74,8 +91,12 @@ export function electronStatus (version: string, data: SecurityData, installedCh
   const exploited = new Set([...kev, ...updates.flatMap((u) => u.wild ?? [])])
   const myChrome = installedChrome ?? me?.chrome
   const lineChrome = line.length > 0 ? (line[line.length - 1] as ReleaseRow).chrome : undefined
+  // Fixes the installed release already has by backport (named in its own or earlier release notes of the line, as CVE
+  // or as Chromium bug id): not missing, whatever its Chromium version says.
+  const bugToCve = new Map(updates.flatMap((u) => Object.entries(u.bugs ?? {})))
+  const backported = new Set(line.filter((r) => compareVersions(r.version, base) <= 0 && !(preRelease && r.version === base)).flatMap((r) => r.fixes ?? []).map((id) => (id.startsWith('chromium:') ? bugToCve.get(id.slice(9)) ?? id : id)))
   const chromiumMissing = myChrome !== undefined && lineChrome !== undefined
-    ? [...new Set(updates.filter((u) => milestone(u.version) === milestone(myChrome) && compareChrome(u.version, myChrome) > 0 && compareChrome(u.version, lineChrome) <= 0).flatMap((u) => u.cves))].sort()
+    ? [...new Set(updates.filter((u) => milestone(u.version) === milestone(myChrome) && compareChrome(u.version, myChrome) > 0 && compareChrome(u.version, lineChrome) <= 0).flatMap((u) => u.cves))].filter((id) => !backported.has(id)).sort()
     : []
   const status: ElectronStatus = {
     electron: version,
