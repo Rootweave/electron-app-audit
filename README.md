@@ -31,6 +31,7 @@ npm ci && npm run build
 node dist/cli.js                 # the Electron apps installed in the usual places
 node dist/cli.js --path DIR      # an app's folder, or a folder holding apps
 node dist/cli.js --json
+node dist/cli.js --cyclonedx      # CycloneDX 1.6 SBOM (validated against the official schema)
 ```
 
 Example (Obsidian 1.16.2 for Linux, from its GitHub release, 2026-12-31):

@@ -29,6 +29,7 @@ export function applicationFolders (platform: NodeJS.Platform = process.platform
   return list.filter(([d]) => d !== '' && existsSync(d) && !seen.has(d) && seen.add(d) !== undefined)
 }
 
+const cmp = (a: string, b: string): number => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d !== 0) return d } return 0 }
 const isDir = (p: string): boolean => { try { return lstatSync(p).isDirectory() } catch { return false } }
 
 /** The resources folder of an Electron app at `root`, if it is one. */
@@ -65,7 +66,12 @@ export function findApps (folders: Array<[string, number]>, warnings: string[] =
     }
   }
   for (const [f, d] of folders) { depth = d; visit(f, 0) }
-  return out
+  // Squirrel installs (Windows) keep app-<version> folders; older ones can remain after an update until the next
+  // start: only the newest one per install folder is the app.
+  const squirrel = (a: App): [string, string] | null => { const m = /^(.*)[\\/]app-(\d+\.\d+\.\d+)$/.exec(a.root); return m === null ? null : [m[1] as string, m[2] as string] }
+  const newest = new Map<string, string>()
+  for (const a of out) { const s = squirrel(a); if (s !== null && (newest.get(s[0]) === undefined || cmp(s[1], newest.get(s[0]) as string) > 0)) newest.set(s[0], s[1]) }
+  return out.filter((a) => { const s = squirrel(a); return s === null || newest.get(s[0]) === s[1] }).map((a) => { const s = squirrel(a); return s !== null && a.version === undefined ? { ...a, name: basename(s[0]), version: s[1] } : a })
 }
 
 function describe (root: string, resources: string): App {

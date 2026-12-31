@@ -99,3 +99,21 @@ test('Chromium fixes: same milestone, after the installed Chromium, up to the li
   // End of life: Chrome fixes after the line's last release (any milestone), exploited ones listed.
   assert.deepEqual([s.endOfLife.chromiumFixesSince, s.endOfLife.chromiumExploitedSince], [2, ['CVE-2025-5']])
 })
+
+test('discovery: Squirrel installs keep only the newest app-<version> folder', () => {
+  const d = tmp()
+  for (const v of ['4.40.1', '4.41.105', '4.9.0']) { mkdirSync(join(d, 'slack', `app-${v}`, 'resources'), { recursive: true }); writeFileSync(join(d, 'slack', `app-${v}`, 'resources', 'app.asar'), 'x') }
+  assert.deepEqual(findApps([[d, 3]]).map((a) => [a.name, a.version]), [['slack', '4.41.105']])
+})
+
+test('CycloneDX: app with Electron, Chromium and packages nested; vulnerabilities linked', async () => {
+  const { toCycloneDX } = await import('../dist/index.js')
+  const app = { root: '/opt/X', resources: '/opt/X/resources', name: 'X' }
+  const result = { dataBuilt: 'x', warnings: [], incomplete: false, apps: [{ app, appVersion: '1.0.0', electron: { electron: '37.2.0', chrome: '138.0.7204.97', from: 'executable', file: '/opt/X/x' }, status: { missingFixes: ['CVE-2025-9', 'chromium:123'], chromiumMissing: ['CVE-2025-1'] }, electronAdvisories: ['GHSA-aaaa-bbbb-cccc'], shipped: 1, findings: [{ package: 'lodash', version: '4.17.20', how: 'shipped', path: 'node_modules/lodash', advisories: ['GHSA-xxxx-yyyy-zzzz'] }] }] }
+  const bom = toCycloneDX(result, new Map([['/opt/X', [{ name: 'lodash', version: '4.17.20', path: 'node_modules/lodash' }]]]), '0.0.0')
+  const nested = bom.components[0].components
+  assert.deepEqual(nested.map((c) => c.purl), ['pkg:npm/electron@37.2.0', 'pkg:generic/chromium@138.0.7204.97', 'pkg:npm/lodash@4.17.20'])
+  const byId = Object.fromEntries(bom.vulnerabilities.map((v) => [v.id, v.affects.map((a) => a.ref)]))
+  assert.deepEqual(Object.keys(byId).sort(), ['CVE-2025-1', 'CVE-2025-9', 'GHSA-aaaa-bbbb-cccc', 'GHSA-xxxx-yyyy-zzzz'])
+  assert.deepEqual(byId['CVE-2025-1'], [nested[1]['bom-ref']])
+})

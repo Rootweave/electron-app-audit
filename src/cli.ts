@@ -2,13 +2,13 @@
 // electron-app-audit: the Electron apps installed on this machine (or in --path folders): Electron version, the
 // security fixes it lacks, and the npm packages they ship with OSV advisories (see HELP).
 import { existsSync, readFileSync } from 'node:fs'
-import { applicationFolders, auditApps, findApps, type AppResult } from './index.js'
+import { appContents, applicationFolders, auditApps, findApps, toCycloneDX, type AppResult } from './index.js'
 
 const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g, '?')
 const say = (s: string): void => { console.log(clean(s)) }
 const warn = (s: string): void => { console.error(clean(s)) }
 
-const HELP = `Usage: electron-app-audit [--path DIR]... [--json]
+const HELP = `Usage: electron-app-audit [--path DIR]... [--json | --cyclonedx]
 
 Finds the Electron apps installed on this machine (macOS /Applications,
 Windows Program Files and %LOCALAPPDATA%, Linux /opt, /usr/lib, /usr/share,
@@ -21,6 +21,8 @@ Options:
   --path DIR   look for Electron apps in DIR (the app's folder or a folder
                holding apps) instead of the usual places; may be repeated
   --json       JSON output
+  --cyclonedx  CycloneDX 1.6 SBOM: apps with Electron, Chromium and their npm
+               packages nested, and their vulnerabilities
   --version    print the version
   --help       print this help
 
@@ -32,11 +34,13 @@ const counts = (r: AppResult): boolean => r.status !== null && (r.status.release
 async function main (argv: string[]): Promise<number> {
   const paths: string[] = []
   let json = false
+  let cyclonedx = false
   for (let k = 0; k < argv.length; k++) {
     const a = argv[k] as string
     if (a === '--help' || a === '-h') { console.log(HELP); return 0 }
     if (a === '--version') { try { console.log(String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version)) } catch { console.log('unknown') } return 0 }
     if (a === '--json') { json = true; continue }
+    if (a === '--cyclonedx') { cyclonedx = true; continue }
     if (a === '--path') { const v = argv[k + 1]; if (v === undefined || v.startsWith('--')) { warn('electron-app-audit: --path needs a folder'); return 2 } if (!existsSync(v)) { warn(`electron-app-audit: no folder ${v}`); return 2 } paths.push(v); k++; continue }
     warn(`electron-app-audit: unknown argument ${a} (see --help)`)
     return 2
@@ -45,6 +49,12 @@ async function main (argv: string[]): Promise<number> {
   const apps = findApps(paths.length > 0 ? paths.map((p): [string, number] => [p, 4]) : applicationFolders(), warnings)
   const result = await auditApps(apps)
   for (const w of [...warnings, ...result.warnings]) warn(`warning: ${w}`)
+  if (cyclonedx) {
+    let version = '0.0.0'
+    try { version = String((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: unknown }).version ?? version) } catch {}
+    console.log(JSON.stringify(toCycloneDX(result, new Map(apps.map((a) => [a.root, appContents(a.resources).shipped])), version), null, 1))
+    return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0
+  }
   if (json) { console.log(JSON.stringify(result, null, 1)); return result.incomplete ? 2 : result.apps.some(counts) ? 1 : 0 }
   for (const r of result.apps) {
     const v = r.app.version ?? r.appVersion
