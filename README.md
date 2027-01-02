@@ -1,6 +1,6 @@
 # electron-app-audit
 
-Version 0.1.0, the first release: the command-line interface, the JSON
+Version 0.1.1 (early releases): the command-line interface, the JSON
 output and the library API may still change.
 
 Desktop apps built on Electron (Slack, Discord, VS Code, Obsidian, Signal,

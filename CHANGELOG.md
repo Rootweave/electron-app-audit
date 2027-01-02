@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2027-01-02)
 
 - Chromium embedded without Electron: CEF (libcef, Chromium Embedded Framework.framework) and QtWebEngine; their
   Chromium version (framework Info.plist, or the library's version strings) and Chrome's security fixes released since.

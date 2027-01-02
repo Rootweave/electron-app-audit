@@ -1,6 +1,6 @@
 {
   "name": "@rootweave/electron-app-audit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Electron desktop apps installed on a machine: their Electron version, the security fixes it lacks (and which are exploited in the wild), and the npm packages they ship",
   "keywords": [
     "electron",
